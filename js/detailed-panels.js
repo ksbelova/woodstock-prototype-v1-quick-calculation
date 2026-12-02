@@ -151,10 +151,32 @@
     return String(raw ?? "").trim().replace(/\s+/g, "").replace(/,/g, ".");
   }
 
+  // Agreed semi-finished pricing: thresholds apply to entered length/width.
+  // Source-sheet fit remains an independent material/thickness constraint.
+  function largeSemifinished(size) {
+    return manufacturingTypeForSize(size) === "allowance20" &&
+      ((size.length >= 2440 && size.width >= 600) ||
+       (size.length >= 2070 && size.width >= 930));
+  }
+
+  function semifinishedRateRow(size) {
+    if (!size || !productionSourceFormatsForBase().length ||
+        !sizeFitsProduction(size.length, size.width, 0)) return null;
+    const baseId = selectedBase()?.id;
+    const thickness = currentBaseThicknessRaw();
+    const sides = Number(form.veneeredSidesSelect.value);
+    return largeSemifinished(size)
+      ? standardProductionRateRowFor(thickness, sides, selectedVeneerThickness(), baseId)
+      : nonstandardRateRowFor(thickness, sides, baseId);
+  }
+
   function selectedBasePriceMode(size = null) {
     const base = selectedBase();
     const key = normalizeThicknessKey(currentBaseThicknessRaw());
     if (!base || !key) return null;
+    if (size && manufacturingTypeForSize(size) === "allowance20") {
+      return semifinishedRateRow(size) ? "automatic" : "production";
+    }
     if (isDetailedPanelCalculation() && size && manufacturingTypeForSize(size) === "standard") {
       const faceThickness = selectedVeneerThickness();
       if (!Number.isFinite(faceThickness) || !(Math.abs(faceThickness - 0.6) < 0.001 || faceThickness >= 1.5)) return "production";
@@ -3838,7 +3860,9 @@
       return { id: "nonstandard", name: "Расчёт точного нестандарта", warehouse: null, priceSource: "exact" };
     }
     if (manufacturingType === "allowance20") {
-      return { id: "nonstandard", name: "Стоимость производства", warehouse: null, priceSource: "production" };
+      return largeSemifinished(size)
+        ? { id: "standard_request", name: "Полуфабрикат · тариф стандарта", warehouse: null, priceSource: "standard_request" }
+        : { id: "nonstandard", name: "Полуфабрикат · тариф нестандарта", warehouse: null, priceSource: "exact" };
     }
     if (manufacturingType !== "standard") {
       return { id: "nonstandard", name: "Не определено", warehouse: null, priceSource: "" };
@@ -4488,7 +4512,7 @@
   }
 
   function manufacturingCostFromProduction(size) {
-    return selectedBasePriceMode(size) === "production" || manufacturingTypeForSize(size) === "allowance20" ||
+    return selectedBasePriceMode(size) === "production" ||
       (needsLayoutSelection() && selectedLayout()?.requiresProductionCost) || backLayoutRequiresProduction() || isReadyShirt(selectedVeneerA) ||
       (Number(form.veneeredSidesSelect.value) === 2 && isReadyShirt(form.veneerBModeSelect.value === "same" ? selectedVeneerA : form.veneerBModeSelect.value === "other" ? selectedVeneerB : null));
   }
@@ -4681,7 +4705,7 @@
       : selectedBasePriceMode() === "production"));
     const requiresLayoutProductionCost = Boolean((needsLayoutSelection() && selectedLayout()?.requiresProductionCost) || backLayoutRequiresProduction());
     const requiresAllowanceProductionCost = Boolean(
-      data?.meta?.allowance20RequiresProductionCost && validSizes.some((size) => manufacturingTypeForSize(size) === "allowance20")
+      validSizes.some((size) => manufacturingTypeForSize(size) === "allowance20" && selectedBasePriceMode(size) === "production")
     );
     let requiresOperationProductionCost = requiresReadyShirtProductionCost;
     let requiresFinishProductionCost = false;
@@ -5025,11 +5049,7 @@
       const transitionPricing = transitionPricingState(size);
       let transitionCoefficientApplied = null;
       if (base && selectedBasePriceMode(size) !== "production" && !usesReadyShirt && !requiresLayoutProductionCost) {
-        if (manufacturingTypeForSize(size) === "allowance20") {
-          // Нестандартный полуфабрикат: основу, фактический остаток материала и производственные работы
-          // не рассчитываем внутри отдельной позиции. Итоговую производственную сумму
-          // производство передаст для общей спецификации; шпон считается отдельно ниже.
-        } else {
+        {
           const rateRow = nonstandardRateRowFor(thickness.raw, sides, base.id);
           const rate = num(rateRow?.ratePerM2);
           if (Number.isFinite(rate)) {
@@ -5038,7 +5058,7 @@
               defaultRate: rate,
               conditionId: condition,
               adjustmentId: `base-rate:nonstandard:${base.id}:${normalizeThicknessKey(thickness.raw)}:${sides}:${condition}:discount`,
-              componentLabel: `${base.name} + работа · точный размер`
+              componentLabel: `${base.name} + работа · ${manufacturingTypeForSize(size) === "allowance20" ? "полуфабрикат, тариф нестандарта" : "точный размер"}`
             });
             if (basePricing.retailFallback) warnings.push(BASE_WORK_RETAIL_FALLBACK_WARNING);
             baseRatePricings.push({
@@ -6855,7 +6875,7 @@
     if (manufacturingType === "standard") {
       return classificationId === "warehouse_standard" ? "Складская программа" : "Стандарт по запросу";
     }
-    if (manufacturingType === "allowance20") return "Стоимость производства";
+    if (manufacturingType === "allowance20") return largeSemifinished(size) ? "Полуфабрикат · тариф стандарта" : "Полуфабрикат · тариф нестандарта";
     if (manufacturingType === "exact") return "Расчёт точного нестандарта";
     return "—";
   }
@@ -9210,7 +9230,6 @@
         cleanCuttingRequired: cleanCuttingRequired(x),
         cuttingPricingStatus: cleanCuttingRequired(x) ? (lastCalculation.techOperations?.cuttingPricingStatus || "pending") : "not_required",
         requiresProductionCost: Boolean(
-          manufacturingTypeForSize(x) === "allowance20" ||
           selectedBasePriceMode(x) === "production" ||
           lastCalculation.requiresLayoutProductionCost ||
           lastCalculation.requiresReadyShirtProductionCost ||
@@ -9219,7 +9238,6 @@
           (lastCalculation.edge?.mode === "attached" && lastCalculation.edge?.operationRequiresProductionCost && (manufacturingCostFromProduction(x) || operationPriceComesFromProduction()) && (lastCalculation.edge?.positionSettings || []).some((item) => item.rowId === x.rowId && item.applies && item.calculatedMeters > 0))
         ),
         productionCostStatus: (
-          manufacturingTypeForSize(x) === "allowance20" ||
           selectedBasePriceMode(x) === "production" ||
           lastCalculation.requiresLayoutProductionCost ||
           lastCalculation.requiresReadyShirtProductionCost ||
