@@ -131,6 +131,8 @@
         return {record,part,key:JSON.stringify([catalog || [selection.displayName || part.displayName || edge.displayName || edge.veneerName,selection.typeId || edge.typeId,selection.manualOrderPricePerM2 ?? part.manualOrderPricePerM2],width,thickness]),catalog,
           customAttached:edge.mode==='attached'&&Boolean(selection.orderedProgram||selection.customOrder||part.orderedProgram||((selection.orderPosition||part.orderPosition)&&!(selection.stockProgram||part.stockProgram))),
           embeddedExtra:part.minimumExtraMeters||0,
+          standardDiscount:(record.sizes||[]).find(row=>row.position===part.position)?.standardOrderDiscount || null,
+          retailRate:selection.retailPricePerRunningM??part.retailPricePerRunningM,
           meters:part.calculatedMeters||0,
           originalRate:selection.pricePerRunningM??part.pricePerRunningM??(edge.mode==='attached'?null:edge.pricePerRunningM),
           levels:selection.volumePriceLevels??part.volumePriceLevels??edge.volumePriceLevels,
@@ -144,21 +146,22 @@
       const range=entry.ranges?.find(range=>(range.minExclusive?total>range.minRunningM:total>=range.minRunningM)&&
         (range.maxRunningM===null||range.maxRunningM===undefined||(range.maxExclusive?total<range.maxRunningM:total<=range.maxRunningM)));
       const volume=range?entry.levels?.[range.id]:null;
-      const rate=entry.catalog&&Number.isFinite(volume)&&Number.isFinite(entry.originalRate)?Math.min(volume,entry.originalRate):entry.originalRate;
+      const retailRate=Number.isFinite(entry.retailRate)?entry.retailRate:entry.originalRate;
+      const rate=entry.standardDiscount?retailRate*(1-entry.standardDiscount.percent/100):entry.catalog&&Number.isFinite(volume)&&Number.isFinite(entry.originalRate)?Math.min(volume,entry.originalRate):entry.originalRate;
       const group=all.filter(other=>other.key===entry.key);
       const groupMeters=group.reduce((sum,other)=>sum+other.meters,0);
       // Charge the order minimum once, then remove any minimum already included
       // by the individual calculators. Work meters are never changed here.
       const extra=entry.customAttached&&group.find(other=>other.customAttached)===entry?Math.max(50-groupMeters,0):0;
       return {...entry,rate,total,minimumExtraMeters:extra,billableMeters:entry.meters+extra,condition:rate<entry.originalRate?range:null,
-        delta:Number.isFinite(rate)&&Number.isFinite(entry.originalRate)?roundMoney(entry.meters*(rate-entry.originalRate)+extra*rate-entry.embeddedExtra*entry.originalRate):0};
+        delta:Number.isFinite(rate)&&Number.isFinite(entry.originalRate)?roundMoney(entry.standardDiscount?(extra-entry.embeddedExtra)*rate:entry.meters*(rate-entry.originalRate)+extra*rate-entry.embeddedExtra*entry.originalRate):0};
     });
     return {entries,delta:entries.reduce((sum,entry)=>sum+entry.delta,0)};
   }
   function effectiveEdge(record){
     const edge=record.edge;if(!edge||edge.mode==='none')return edge;
     const discount=edgeDiscount(record),rates=[...new Set(discount.entries.map(entry=>entry.rate))];
-    return {...edge,materialCost:Number.isFinite(edge.materialCost)?edge.materialCost+discount.delta:null,
+    return {...edge,materialCost:Number.isFinite(edge.materialCost)?roundMoney(discount.entries.reduce((sum,entry)=>sum+(entry.billableMeters||0)*(entry.rate||0),0)):null,
       pricePerRunningM:rates.length===1?rates[0]:null,
       positionSettings:edge.positionSettings?.map(item=>{
         const entry=discount.entries.find(entry=>entry.part.position===item.position);
@@ -244,9 +247,10 @@
       (record.markups||[]).filter(item=>item.percent).forEach(item=>rows.push([prefix,'Изделие',item.name||item.label||item.id,n(item.percent)+'%','Учтено в цене']));
     }else{
       const pricing=record.pricing||{};
-      Object.entries(pricing.veneer||{}).forEach(([side,items])=>(Array.isArray(items)?items:[]).forEach(item=>{const condition=item.condition;if(condition&&condition.id!=='retail')rows.push([prefix,'Шпон '+side,condition.name,'Цена: '+money(item.finalPricePerM2)+' / м²',condition.unresolved?'Требует уточнения':'Учтено в цене']);}));
+      (inProduction(record)?[]:pricing.standardOrderDiscounts||[]).forEach(item=>rows.push([prefix+'.'+item.position,'Стандартная плита под заказ',pricing.clientConditionName,n(item.percent)+'% от розничной стоимости изделия',money(item.finalTotal)]));
+      Object.entries(pricing.veneer||{}).forEach(([side,items])=>(Array.isArray(items)?items:[]).forEach(item=>{const condition=item.condition;if(condition&&condition.id!=='retail'&&!(pricing.standardOrderDiscounts?.length&&item.pricingMode==='standard'))rows.push([prefix,'Шпон '+side,condition.name,'Цена: '+money(item.finalPricePerM2)+' / м²',condition.unresolved?'Требует уточнения':'Учтено в цене']);}));
       (inProduction(record)?[]:pricing.mdf||[]).filter(item=>item.conditionId!=='retail').forEach(item=>rows.push([prefix,'Основа '+item.size,item.conditionName,n(item.actualConditionPercent)+'%',money(item.actualConditionPricePerSheet)+' / лист']));
-      (inProduction(record)?[]:pricing.baseRates||[]).filter(item=>item.conditionId!=='retail'||item.actualDiscountPercent).forEach(item=>rows.push([prefix+(item.position?'.'+item.position:''),item.component,item.conditionName,n(item.actualDiscountPercent)+'%',money(item.finalRatePerM2)+' / м²']));
+      (inProduction(record)?[]:pricing.baseRates||[]).filter(item=>(item.conditionId!=='retail'||item.actualDiscountPercent)&&!pricing.standardOrderDiscounts?.some(discount=>discount.position===item.position)).forEach(item=>rows.push([prefix+(item.position?'.'+item.position:''),item.component,item.conditionName,n(item.actualDiscountPercent)+'%',money(item.finalRatePerM2)+' / м²']));
       const edge=record.edge;if(edge?.priceCondition&&edge.priceCondition.id!=='retail'&&!(inProduction(record)&&edge.mode==='attached'))rows.push([prefix,'Кромка',edge.priceCondition.name,'Цена: '+money(edge.pricePerRunningM)+' / пог. м','Учтено в цене']);
     }
     return rows;

@@ -1976,7 +1976,7 @@
     const catalogPriced = Boolean(item && Number.isFinite(width) && edgeCatalogWidths(item).includes(width));
     const stockProgram = Boolean(catalogPriced && !item.orderedProgram);
     const orderedProgram = Boolean(catalogPriced && item.orderedProgram);
-    const selectedClientConditionId = form.clientConditionSelect.value || "retail";
+    const selectedClientConditionId = options.forceRetail ? "retail" : form.clientConditionSelect.value || "retail";
     const priceRow = catalogPriced ? edgeCatalogPriceRow(item,width) : null;
     const orderRunningM = Number.isFinite(num(options.orderRunningM)) ? num(options.orderRunningM) : null;
     const priceLevels = item?.orderedProgram ? data.orderedEdgePriceLevels : data.edgePriceLevels;
@@ -2362,7 +2362,7 @@
     return candidates;
   }
 
-  function automaticVeneerPricing(item, requiredArea, which, pricingMode = "standard", basisOverride = null) {
+  function automaticVeneerPricing(item, requiredArea, which, pricingMode = "standard", basisOverride = null, forceRetail = false) {
     if (!item || !Number.isFinite(requiredArea) || requiredArea <= 0) return null;
     const basis = basisOverride && Number.isFinite(num(basisOverride.area))
       ? { area: num(basisOverride.area), sheets: Number.isFinite(num(basisOverride.sheets)) ? num(basisOverride.sheets) : null, exact: basisOverride.exact !== false }
@@ -2370,7 +2370,7 @@
     const retailPriceRaw = num(item.prices?.retail);
     const retailPrice = Number.isFinite(retailPriceRaw) && retailPriceRaw >= 0 ? retailPriceRaw : null;
     const retailPricePerM2 = veneerPricePerM2(item, retailPrice);
-    const requestedCondition = form.clientConditionSelect.value || "retail";
+    const requestedCondition = forceRetail ? "retail" : form.clientConditionSelect.value || "retail";
     const applicable = veneerConditionCandidates(item, basis, pricingMode);
 
     let selectedCondition = null;
@@ -2382,7 +2382,7 @@
       const retailCandidate = Number.isFinite(retailPrice)
         ? { id: "retail", source: "retail", levelId: "retail", levelName: "Розничная цена", targetPrice: retailPrice }
         : null;
-      const volumeCandidates = applicable.filter((candidate) => candidate.source === "volume" && Number.isFinite(num(candidate.targetPrice)));
+      const volumeCandidates = (forceRetail ? [] : applicable).filter((candidate) => candidate.source === "volume" && Number.isFinite(num(candidate.targetPrice)));
       selectedCondition = [retailCandidate, ...volumeCandidates]
         .filter(Boolean)
         .sort((a, b) => num(a.targetPrice) - num(b.targetPrice))[0] || null;
@@ -4721,6 +4721,7 @@
     let cuttingPricingStatus = "not_required", cuttingRequiresProductionCost = false;
     const itemResults = [], veneerPricings = [], readyShirtPricings = [], mdfPricings = [], baseRatePricings = [], veneerWasteAdjustments = [];
     const positionCostByRowId = new Map();
+    const positionRetailCostByRowId = new Map();
     // Completeness follows the same component scopes as the existing cost ledger.
     const positionPendingCosts = new Map();
     const markPositionPending = (items, reason) => {
@@ -4732,13 +4733,15 @@
         positionPendingCosts.get(rowId).add(reason);
       });
     };
-    const addPositionCost = (sizeOrRowId, value) => {
+    const addPositionCost = (sizeOrRowId, value, retailValue = value) => {
       const rowId = typeof sizeOrRowId === "string" ? sizeOrRowId : sizeOrRowId?.rowId;
       const cost = Number(value);
-      if (!rowId || !Number.isFinite(cost) || Math.abs(cost) < 0.000001) return;
+      if (!rowId || !Number.isFinite(cost)) return;
+      const retail = Number(retailValue);
+      if (Number.isFinite(retail)) positionRetailCostByRowId.set(rowId, (positionRetailCostByRowId.get(rowId) || 0) + retail);
       positionCostByRowId.set(rowId, (positionCostByRowId.get(rowId) || 0) + cost);
     };
-    const allocatePositionCost = (items, totalCost, weightForItem) => {
+    const allocatePositionCost = (items, totalCost, weightForItem, retailTotalCost = totalCost) => {
       const cost = Number(totalCost);
       if (!Number.isFinite(cost) || Math.abs(cost) < 0.000001 || !items?.length) return;
       const weighted = items
@@ -4746,7 +4749,7 @@
         .filter((row) => row.weight > 0);
       const totalWeight = weighted.reduce((sum, row) => sum + row.weight, 0);
       if (!(totalWeight > 0)) return;
-      weighted.forEach(({ item, weight }) => addPositionCost(item, cost * weight / totalWeight));
+      weighted.forEach(({ item, weight }) => addPositionCost(item, cost * weight / totalWeight, retailTotalCost * weight / totalWeight));
     };
     const standardRequestWarnings = new Set();
     const exactNonstandardRequired = classifiedSizes.some(({ size, classification }) => (
@@ -4851,7 +4854,7 @@
           discountKey, ...p
         });
         breakdown.push({ label: `Складской стандарт ${size.length}×${size.width}`, value: finalCost, note: p.conditionUnresolved ? `Цена условия «${clientConditionUiName(condition)}» отсутствует — розничная цена не подставлена.` : `${money(p.finalSheet)}/лист × ${size.quantity}. Сумма рассчитывается по цене за лист.` });
-        addPositionCost(size, finalCost);
+        addPositionCost(size, finalCost, retailCost);
         itemResults.push({ ...size, standard: true, classificationId: classification.id, classificationName: classification.name, standardItem: standard, retailCost, finalCost, veneerRequiredA: 0, veneerRequiredB: 0, veneerWastePercent: null, weight, transitionCoefficient: null, transitionCoefficientApplied: null });
         return;
       }
@@ -4869,7 +4872,7 @@
           const basePricing = priceListRateConditionState({
             row: rateRow,
             defaultRate: rate,
-            conditionId: condition,
+            conditionId: isDetailedPanelCalculation() && manufacturingTypeForSize(size) === "standard" ? "retail" : condition,
             adjustmentId: `base-rate:standard-request:${base?.id || "none"}:${normalizeThicknessKey(thickness.raw)}:${sides}:${rateRow?.veneerThicknessClass || "none"}:${condition}:discount`,
             componentLabel: `${base?.name || "Основа"} + работа · стандарт по запросу`
           });
@@ -5040,7 +5043,7 @@
         retailTotal += retailCost;
         finalTotal += finalCost;
         standardRequestFinalSubtotal += finalCost;
-        addPositionCost(size, finalCost);
+        addPositionCost(size, finalCost, retailCost);
         itemResults.push({ ...size, standard: true, classificationId: classification.id, classificationName: classification.name, retailCost, finalCost, veneerRequiredA: itemVeneerRequiredA, veneerRequiredB: itemVeneerRequiredB, veneerNetA, veneerNetB, veneerRecommendedA, veneerRecommendedB, veneerWastePercent: standardVeneerWasteA?.recommendedWastePercent ?? standardVeneerWasteB?.recommendedWastePercent ?? null, veneerSheetBasedA: aSheetBased, veneerSheetBasedB: bSheetBased, readyShirtA: aReadyShirt, readyShirtB: bReadyShirt, readyShirtCalculations: [], sheetVeneerCalculations: [], weight, transitionCoefficient: null, transitionCoefficientApplied: null });
         return;
       }
@@ -5190,7 +5193,7 @@
         }
 
       retailTotal += retailCost; finalTotal += finalCost; nonstandardFinalSubtotal += finalCost;
-      addPositionCost(size, finalCost);
+      addPositionCost(size, finalCost, retailCost);
       itemResults.push({ ...size, standard: false, classificationId: classification.id, classificationName: classification.name, retailCost, finalCost, veneerRequiredA: itemVeneerRequiredA, veneerRequiredB: itemVeneerRequiredB, veneerNetA, veneerNetB, veneerRecommendedA, veneerRecommendedB, veneerWastePercent, veneerSheetBasedA: !aReadyShirt && Core.isSheetBasedVeneer(selectedVeneerA), veneerSheetBasedB: hasFaceVeneerOnBack && !bReadyShirt && Core.isSheetBasedVeneer(faceVeneerBItem), readyShirtA: aReadyShirt, readyShirtB: bReadyShirt, readyShirtCalculations: [], sheetVeneerCalculations: [], weight, transitionCoefficient: transitionPricing.coefficient, transitionCoefficientApplied });
     });
 
@@ -5417,13 +5420,13 @@
       });
     }
 
-    const allocateVeneerCostToPositions = (cost, which, sameAsA, pricingMode) => {
+    const allocateVeneerCostToPositions = (cost, which, sameAsA, pricingMode, retailCost = cost) => {
       const classificationId = pricingMode === "nonstandard" ? "nonstandard" : "standard_request";
       const items = itemResults.filter((item) => item.classificationId === classificationId);
       allocatePositionCost(items, cost, (item) => {
         if (which === "A" && sameAsA) return (item.veneerRequiredA || 0) + (item.veneerRequiredB || 0);
         return which === "B" ? (item.veneerRequiredB || 0) : (item.veneerRequiredA || 0);
-      });
+      }, retailCost);
     };
 
     const addVeneerComponent = (item, requiredArea, which, label, sameAsA = false, pricingMode = "standard") => {
@@ -5442,7 +5445,8 @@
       const mixMatchBasis = mixMatchVeneerPricing.applies && which === "A"
         ? Core.veneerVolumeBasis(item, mixMatchVeneerPricing.actualVeneerAreaM2)
         : linkedConsumptions.length ? Core.veneerVolumeBasis(item, sharedArea) : null;
-      const pricing = automaticVeneerPricing(item, requiredArea, which, pricingMode, mixMatchBasis);
+      const pricing = automaticVeneerPricing(item, requiredArea, which, pricingMode, mixMatchBasis,
+        isDetailedPanelCalculation() && pricingMode === "standard" && affectedPositions.every(row => manufacturingTypeForSize(row) === "standard"));
       if (!pricing || !Number.isFinite(pricing.retailPrice) || !Number.isFinite(pricing.finalPrice)) {
         warnings.push(pricing?.requiresPriceAgreement
           ? `${label}: ${pricing.priceAgreementReason}`
@@ -5492,7 +5496,7 @@
       finalTotal += finalPurchase.cost;
       if (pricingMode === "nonstandard") nonstandardFinalSubtotal += finalPurchase.cost;
       else standardRequestFinalSubtotal += finalPurchase.cost;
-      allocateVeneerCostToPositions(finalPurchase.cost, which, sameAsA, pricingMode);
+      allocateVeneerCostToPositions(finalPurchase.cost, which, sameAsA, pricingMode, retailPurchase.cost);
       hasPartialPrice ||= retailPurchase.partial || finalPurchase.partial;
       if (retailPurchase.partial || finalPurchase.partial) markPositionPending(affectedPositions, "Цена шпона");
       const sheetBased = Core.isSheetBasedVeneer(item);
@@ -5738,7 +5742,8 @@
         });
         return;
       }
-      const pricing = automaticVeneerPricing(group.item, group.consumption.actualVeneerAreaM2 || req?.netAreaM2 || 0, group.which, "standard", pricingBasis);
+      const pricing = automaticVeneerPricing(group.item, group.consumption.actualVeneerAreaM2 || req?.netAreaM2 || 0, group.which, "standard", pricingBasis,
+        isDetailedPanelCalculation() && group.rows.every(row => manufacturingTypeForSize(row) === "standard"));
       if (!pricing || !Number.isFinite(pricing.retailPrice) || !Number.isFinite(pricing.finalPrice)) {
         warnings.push(pricing?.requiresPriceAgreement
           ? `${groupLabel}: ${pricing.priceAgreementReason}`
@@ -5769,7 +5774,7 @@
       if (retailPurchase.partial || finalPurchase.partial) markPositionPending(group.rows, "Цена листового шпона");
 
       if (Number.isFinite(finalPurchase.cost)) {
-        allocatePositionCost(group.rows, finalPurchase.cost, (row) => (Number(row.area) || 0) * group.surfaceCount);
+        allocatePositionCost(group.rows, finalPurchase.cost, (row) => (Number(row.area) || 0) * group.surfaceCount, retailPurchase.cost);
       }
       const totalGroupWeight = group.rows.reduce((sum, row) => sum + ((Number(row.area) || 0) * group.surfaceCount), 0);
       group.rows.forEach((row) => {
@@ -5896,7 +5901,7 @@
           const share = totalDemandSheets > 0 ? requirement.sheets / totalDemandSheets : 0;
           const allocated = finalPurchase.cost * share;
           calc.allocatedCost = allocated;
-          addPositionCost(row, allocated);
+          addPositionCost(row, allocated, retailPurchase.cost * share);
           orderLevelUnallocatedCost -= allocated;
           if (row.classificationId === "standard_request") standardRequestFinalSubtotal += allocated;
           else if (row.classificationId === "nonstandard") nonstandardFinalSubtotal += allocated;
@@ -5931,7 +5936,7 @@
 
     const addAttachedEdgePositionCost = (size, finalCost, retailCost = finalCost) => {
       if (!Number.isFinite(finalCost)) return;
-      addPositionCost(size, finalCost);
+      addPositionCost(size, finalCost, retailCost);
       const classificationId = classifySize(size).id;
       if (classificationId === "warehouse_standard") standardFinalSubtotal += finalCost;
       else if (classificationId === "standard_request") standardRequestFinalSubtotal += finalCost;
@@ -6003,7 +6008,7 @@
             };
           }
           const rule = edgeRuleById(config.sidesId);
-          const selection = edgeSelectionState("attached", { thicknessMm: config.thicknessMm, widthMm: config.widthMm });
+          const selection = edgeSelectionState("attached", { thicknessMm: config.thicknessMm, widthMm: config.widthMm, forceRetail: isDetailedPanelCalculation() && manufacturingTypeForSize(size) === "standard" && classifySize(size).id === "standard_request" });
           let validationError = "";
           if (!rule) validationError = "Выберите стороны кромления для позиции.";
           else if (!selection.valid) validationError = selection.validationError;
@@ -6026,7 +6031,7 @@
             ? positionSettings.filter(other => other.applies && other.selection?.catalogItemId === item.selection?.catalogItemId && other.widthMm === item.widthMm && other.thicknessMm === item.thicknessMm)
               .reduce((sum, other) => sum + (other.calculatedMeters || 0), 0)
             : orderEdgeMeters;
-          const selection = edgeSelectionState("attached", { thicknessMm: item.thicknessMm, widthMm: item.widthMm, orderRunningM: matchingMeters });
+          const selection = edgeSelectionState("attached", { thicknessMm: item.thicknessMm, widthMm: item.widthMm, orderRunningM: matchingMeters, forceRetail: isDetailedPanelCalculation() && validSizes.some(size => size.rowId === item.rowId && manufacturingTypeForSize(size) === "standard" && classifySize(size).id === "standard_request") });
           item.selection = selection;
           if (!selection.valid && !item.validationError) item.validationError = selection.validationError;
           item.valid = !item.validationError;
@@ -6666,6 +6671,36 @@
         hasPartialPrice=!priceCalculationComplete;
       }
     }
+    // Standard made-to-order plates use one fixed discount on the full retail
+    // position. Component client prices are replaced, never discounted twice.
+    const standardOrderDiscounts = [];
+    if (isDetailedPanelCalculation()) {
+      const percent = ({ retail: 0, loyalty: 3, regular: 5, vip: 10 })[condition] ?? 0;
+      for (const item of itemResults) {
+        if (item.classificationId !== "standard_request" || manufacturingTypeForSize(item) !== "standard" ||
+            manufacturingCostFromProduction(item) || (positionPendingCosts.get(item.rowId)?.size || 0)) continue;
+        const retail = positionRetailCostByRowId.get(item.rowId);
+        const previous = positionCostByRowId.get(item.rowId) || 0;
+        if (!Number.isFinite(retail)) continue;
+        const target = roundMoney(retail * (1 - percent / 100));
+        const delta = target - previous;
+        positionCostByRowId.set(item.rowId, target);
+        finalTotal += delta;
+        standardRequestFinalSubtotal += delta;
+        item.standardOrderDiscount = { percent, retailTotal: roundMoney(retail), finalTotal: target };
+        standardOrderDiscounts.push({position:item.position,...item.standardOrderDiscount});
+        if (Math.abs(retail - previous) > 0.000001) breakdown.push({
+          label: `Розничная база стандартной плиты под заказ · позиция ${item.position}`,
+          value: retail - previous, note: "Компонентные скидки заменены единым условием для изделия."
+        });
+        if (percent) breakdown.push({
+          label: `Скидка на стандартную плиту под заказ · позиция ${item.position}`,
+          value: target - retail, note: `${clientConditionUiName(condition)}: ${percent}% от розничной стоимости изделия; без суммирования со скидками на компоненты.`
+        });
+      }
+      if (standardOrderDiscounts.length) automaticFinalTotal = finalTotal;
+    }
+
     // An invoice line is the calculated position (or a separate order-level charge).
     // Round those monetary lines once, then derive the order total from their cents.
     // Never force reconciliation if the original ledger is already inconsistent.
@@ -6792,7 +6827,7 @@
     }
     const pricingUnavailable = finishResults.some(item=>item.config?.finishId === "lacquer_polyester");
     if (pricingUnavailable) priceCalculationComplete = false;
-    return { pricingUnavailable, base, thickness, sizes, validSizes, itemResults, productionCosts, totalArea, totalProductionArea, totalPieces, retailTotal, retailAvgM2, automaticFinalTotal, finalTotal, manualDiscountPercent, manualDiscountCandidateTotal, manualDiscountApplied, vat, avgM2: totalArea > 0 ? finalTotal / totalArea : null, avgPiece: totalPieces > 0 ? finalTotal / totalPieces : null, totalWeight, warnings: [...new Set(warnings)], breakdown, hasPartialPrice, priceCalculationComplete, allStandard, attachedEdgeMeters, edge, edgeComment, orderLevelUnallocatedCost, positionPricingReconciled, mdfVolumeId, herringbone, customLayout, veneerPricings, readyShirtPricings, mdfPricings, baseRatePricings, veneerWasteAdjustments, veneerConsumptions, standardFinalSubtotal, standardRequestFinalSubtotal, nonstandardFinalSubtotal, roughBackVeneer, techOperations, finishResults, requiresBaseProductionCost, requiresLayoutProductionCost, requiresAllowanceProductionCost, requiresReadyShirtProductionCost, requiresFinishProductionCost, requiresOperationProductionCost, requiresProductionCost, thickVeneerWorkAdjustment, mixMatchVeneerPricing, layoutValidation, sizeValidation };
+    return { standardOrderDiscounts, pricingUnavailable, base, thickness, sizes, validSizes, itemResults, productionCosts, totalArea, totalProductionArea, totalPieces, retailTotal, retailAvgM2, automaticFinalTotal, finalTotal, manualDiscountPercent, manualDiscountCandidateTotal, manualDiscountApplied, vat, avgM2: totalArea > 0 ? finalTotal / totalArea : null, avgPiece: totalPieces > 0 ? finalTotal / totalPieces : null, totalWeight, warnings: [...new Set(warnings)], breakdown, hasPartialPrice, priceCalculationComplete, allStandard, attachedEdgeMeters, edge, edgeComment, orderLevelUnallocatedCost, positionPricingReconciled, mdfVolumeId, herringbone, customLayout, veneerPricings, readyShirtPricings, mdfPricings, baseRatePricings, veneerWasteAdjustments, veneerConsumptions, standardFinalSubtotal, standardRequestFinalSubtotal, nonstandardFinalSubtotal, roughBackVeneer, techOperations, finishResults, requiresBaseProductionCost, requiresLayoutProductionCost, requiresAllowanceProductionCost, requiresReadyShirtProductionCost, requiresFinishProductionCost, requiresOperationProductionCost, requiresProductionCost, thickVeneerWorkAdjustment, mixMatchVeneerPricing, layoutValidation, sizeValidation };
   }
 
   function specRow(label, value, level = 0) {
@@ -8831,6 +8866,7 @@
       readyShirts,
       veneerSelections,
       mdf,
+      standardOrderDiscounts: result?.standardOrderDiscounts || [],
       clientConditionSelected: form.clientConditionSelect.value || "retail",
       clientConditionPriceKey: clientConditionPriceKey(form.clientConditionSelect.value || "retail"),
       clientConditionName: clientConditionUiName(form.clientConditionSelect.value || "retail"),
@@ -9230,6 +9266,7 @@
         quantity: x.quantity,
         sizeInputMode: x.sizeInputMode || x.mode || "",
         manufacturingType: manufacturingTypeForSize(x),
+        standardOrderDiscount: x.standardOrderDiscount || null,
         resultMode: x.resultMode,
         standardOrderType: x.standardOrderType || null,
         productionFitStatus: x.productionFitUnconfirmed ? "unconfirmed" : "fits_catalogue",
@@ -9379,6 +9416,7 @@
             priceConditionId: item.selection?.conditionId || "retail",
             priceConditionName: item.selection?.conditionName || "Розничная цена",
             priceConditionSource: item.selection?.conditionSource || "retail",
+            retailPricePerRunningM: Number.isFinite(item.selection?.retailPricePerRunningM) ? item.selection.retailPricePerRunningM : null,
             pricePerRunningM: Number.isFinite(item.selection?.pricePerRunningM) ? item.selection.pricePerRunningM : null,
             manualOrderPricePerM2: Number.isFinite(item.selection?.manualOrderPricePerM2) ? item.selection.manualOrderPricePerM2 : null,
             volumePricingDeferred: Boolean(item.selection?.volumePricingDeferred),
