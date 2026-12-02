@@ -174,6 +174,7 @@
     const base = selectedBase();
     const key = normalizeThicknessKey(currentBaseThicknessRaw());
     if (!base || !key) return null;
+    if (size && mdf50SemifinishedRequiresApproval(size)) return "production";
     if (size && manufacturingTypeForSize(size) === "allowance20") {
       return semifinishedRateRow(size) ? "automatic" : "production";
     }
@@ -3070,9 +3071,7 @@
   function detailedStandardFormatAllowed(format) {
     if (!isDetailedPanelCalculation()) return true;
     if (Math.max(Number(format.length), Number(format.width)) > 3660) return false;
-    if (parseThicknessComposition(currentBaseThicknessRaw()).total !== 50) return true;
-    return Math.max(Number(format.length), Number(format.width)) <= 2800 &&
-      Math.min(Number(format.length), Number(format.width)) <= 1032;
+    return Math.min(Number(format.length), Number(format.width)) <= 2070;
   }
 
   function standardSizesForBase() {
@@ -3305,16 +3304,21 @@
     return manufacturingType === "exact" ? 20 : 0;
   }
 
+  function mdf50SemifinishedRequiresApproval(size) {
+    return isDetailedPanelCalculation() && selectedBase()?.id === "mdf" &&
+      parseThicknessComposition(currentBaseThicknessRaw()).total === 50 &&
+      ["standard", "allowance20"].includes(manufacturingTypeForSize(size));
+  }
+  function sizeApprovalSignature(size) {
+    return JSON.stringify([selectedBase()?.id,currentBaseThicknessRaw(),size.length,size.width,manufacturingTypeForSize(size)]);
+  }
+
   function finishedDetailTechnologicalLimit(size) {
     if (!size) return null;
     const type = manufacturingTypeForSize(size);
     const thickness = parseThicknessComposition(currentBaseThicknessRaw()).total;
-    if (isDetailedPanelCalculation()) {
-      if (["standard", "allowance20"].includes(type) && thickness !== 50) return { maxLengthMm: 3660 };
-      if (thickness === 50 && ["standard", "allowance20"].includes(type)) {
-        return { maxLengthMm: 2800, maxWidthMm: 1032 };
-      }
-    }
+    const maxWidth = isLacquerFinish(effectiveFinishForSize(size).finishId) ? 1800 : 2070;
+    if (["standard", "allowance20"].includes(type)) return { maxLengthMm: 3660, maxWidthMm: maxWidth };
     if (type !== "exact") return null;
     const configured = (data?.meta?.finishedDetailLimits || []).find(limit =>
       Number.isFinite(thickness) &&
@@ -3323,7 +3327,8 @@
     // The clean-cut length limit applies to every base and thickness, even
     // when no thickness-specific width limit has been configured.
     const maxLengthMm = num(data?.meta?.cleanCutMaxLengthMm) || 3100;
-    return { ...configured, maxLengthMm: Math.min(maxLengthMm, num(configured?.maxLengthMm) || maxLengthMm) };
+    return { ...configured, maxLengthMm: Math.min(maxLengthMm, num(configured?.maxLengthMm) || maxLengthMm),
+      maxWidthMm: Math.min(maxWidth, num(configured?.maxWidthMm) || maxWidth) };
   }
 
   function technologicalLimitDescription(limit) {
@@ -3354,6 +3359,9 @@
       <input data-size-production-price type="text" inputmode="decimal" autocomplete="off" value="" />
       <span class="field__note" data-production-cost-note>Сумма за всё количество в строке. Только нерассчитанные основа и работы. Уже учтённые материалы и операции в эту сумму не включаются.</span>
       <span class="field__error" data-production-cost-error></span>
+    </label><label class="field is-hidden" data-size-format-approval-field>
+      <span><input type="checkbox" data-size-format-approved> Размеры полуфабриката МДФ 50 мм согласованы с производством</span>
+      <span class="field__note">Подтверждение размеров не заменяет получение стоимости производства.</span>
     </label>`;
   }
   function parseProductionCost(value) {
@@ -3658,6 +3666,10 @@
         standardOrderType: values.standardOrderType || "standard_panel"
       });
       updateManufacturingTypeOptions(row, restoredManufacturingType);
+      if (values.productionSizeApproved && $('[data-size-format-approved]', row)) {
+        row.dataset.sizeApprovalSignature = sizeApprovalSignature({length:values.length,width:values.width,manufacturingType:restoredManufacturingType});
+        $('[data-size-format-approved]', row).checked = true;
+      }
       if (standardMode) {
         row.dataset.sourceStandardLength = String(values.sourceStandardLength || values.length);
         row.dataset.sourceStandardWidth = String(values.sourceStandardWidth || values.width);
@@ -3746,11 +3758,18 @@
       const standardSizeAvailable = !isDetailedPanelCalculation() || mode !== "standard" ||
         Boolean(selectedStandardSource && isKnownStandardSize(selectedStandardSource));
       const fitKnown = needsProductionFitCheck && length > 0 && width > 0;
+      const approvalSize = { length, width, manufacturingType };
+      const mdf50ApprovalRequired = mdf50SemifinishedRequiresApproval(approvalSize);
+      const approvalControl = $('[data-size-format-approved]', row);
+      const approvalSignature = sizeApprovalSignature(approvalSize);
+      if (approvalControl?.checked && row.dataset.sizeApprovalSignature !== approvalSignature) approvalControl.checked = false;
+      $('[data-size-format-approval-field]', row)?.classList.toggle("is-hidden", !mdf50ApprovalRequired);
+      const productionSizeApproved = mdf50ApprovalRequired && Boolean(approvalControl?.checked);
       const finishedSizeApprovalRequired = isDetailedPanelCalculation() && fitKnown &&
         manufacturingType === "exact" && parseThicknessComposition(currentBaseThicknessRaw()).total === 21;
-      const productionFitUnconfirmed = isDetailedPanelCalculation() && fitKnown &&
+      const productionFitUnconfirmed = mdf50ApprovalRequired ? !productionSizeApproved : isDetailedPanelCalculation() && fitKnown &&
         (finishedSizeApprovalRequired || !productionSourceFormatsForBase().length || !sizeFitsProduction(length, width, productionAllowance));
-      const physicalSizeValid = !needsProductionFitCheck ||
+      const physicalSizeValid = mdf50ApprovalRequired || !needsProductionFitCheck ||
         !(length > 0 && width > 0) || sizeFitsProduction(length, width, productionAllowance);
       const size = {
         row,
@@ -3769,6 +3788,8 @@
         resultMode,
         physicalSizeValid,
         productionFitUnconfirmed,
+        productionSizeApproved,
+        mdf50ApprovalRequired,
         finishedSizeApprovalRequired,
         standardSizeAvailable,
         calcLength,
@@ -3782,7 +3803,7 @@
         : { valid: true, limit: null };
       size.technologicalSizeValid = technologicalState.valid;
       size.technologicalSizeLimit = technologicalState.limit;
-      size.minimumSizeValid = manufacturingType !== "exact" || !(length > 0 && width > 0) || (length >= 50 && width >= 50);
+      size.minimumSizeValid = manufacturingType !== "exact" || !(length > 0 && width > 0) || (length >= 20 && width >= 20);
       size.integerDimensionsValid = ((length === null || Number.isInteger(length)) && (width === null || Number.isInteger(width)));
       size.sizeValid = physicalSizeValid && technologicalState.valid && size.minimumSizeValid && standardSizeAvailable && size.integerDimensionsValid;
       size.area = length && width && quantity && size.sizeValid ? length * width * quantity / 1_000_000 : 0;
@@ -4070,8 +4091,8 @@
       return false;
     }
 
-    if (manufacturingTypeForRow(row) === "exact" && value < 50) {
-      setSizeFieldError(row,key,"Минимальный размер готовой детали — 50 мм по каждой стороне.");recalc();return false;
+    if (manufacturingTypeForRow(row) === "exact" && value < 20) {
+      setSizeFieldError(row,key,"Минимальный размер готовой детали — 20 мм по каждой стороне.");recalc();return false;
     }
     const formats = productionSourceFormatsForBase();
     if (!formats.length) {
@@ -4112,7 +4133,7 @@
       setSizeFieldError(
         row,
         key,
-        Number.isFinite(max ?? fallbackMax) ? `${label}: допустимо от ${manufacturingTypeForRow(row) === "exact" ? 50 : 1} до ${Math.floor(max ?? fallbackMax)} мм.` : `${label}: размер не помещается в подтверждённый формат основы.`
+        Number.isFinite(max ?? fallbackMax) ? `${label}: допустимо от ${manufacturingTypeForRow(row) === "exact" ? 20 : 1} до ${Math.floor(max ?? fallbackMax)} мм.` : `${label}: размер не помещается в подтверждённый формат основы.`
       );
       return false;
     }
@@ -4643,7 +4664,7 @@
       unavailableStandardPositions: unavailableStandardRows.map((size) => size.position),
       error: fractionalSizeRows.length
         ? `Позиции ${fractionalSizeRows.map(size => size.position).join(", ")}: введите длину и ширину целыми числами миллиметров.`
-        : minimumSizeInvalidRows.length ? "Минимальный размер готовой детали — 50 мм по каждой стороне." : unavailableStandardRows.length
+        : minimumSizeInvalidRows.length ? "Минимальный размер готовой детали — 20 мм по каждой стороне." : unavailableStandardRows.length
         ? `Позиции ${unavailableStandardRows.map((size) => size.position).join(", ")}: выбранный стандартный формат больше не доступен для текущей основы и толщины. Выберите другой формат или укажите свой размер.`
         : incompleteSizeRows.length
         ? `Заполните длину, ширину и количество в позициях ${incompleteSizeRows.map((size) => size.position).join(", ")} или удалите эти позиции.`
@@ -6581,7 +6602,9 @@
     if (unconfirmedFitItems.length) {
       hasPartialPrice = true;
       unconfirmedFitItems.forEach(item => {
-        const message = item.finishedSizeApprovalRequired
+        const message = item.mdf50ApprovalRequired
+          ? "Размеры полуфабриката МДФ 50 мм необходимо согласовать с производством"
+          : item.finishedSizeApprovalRequired
           ? "Максимальный чистовой размер для основы 21 мм не подтверждён. Согласуйте размер с производством"
           : manufacturingTypeForSize(item) === "allowance20"
             ? "Возможность изготовления не подтверждена: нет подходящего исходного формата для размера заготовки"
@@ -9269,7 +9292,8 @@
         standardOrderDiscount: x.standardOrderDiscount || null,
         resultMode: x.resultMode,
         standardOrderType: x.standardOrderType || null,
-        productionFitStatus: x.productionFitUnconfirmed ? "unconfirmed" : "fits_catalogue",
+        productionFitStatus: x.productionFitUnconfirmed ? "unconfirmed" : x.productionSizeApproved ? "confirmed_by_production" : "fits_catalogue",
+        productionSizeApproved: Boolean(x.productionSizeApproved),
         productionLength: x.calcLength,
         productionWidth: x.calcWidth,
         cleanCuttingRequired: cleanCuttingRequired(x),
@@ -9662,6 +9686,10 @@
     form.sizeRows.addEventListener("change", (e) => {
       const row = e.target.closest('[data-size-row]');
       if (!row) return;
+      if (e.target.matches('[data-size-format-approved]')) {
+        row.dataset.sizeApprovalSignature = sizeApprovalSignature({length:num($('[data-size-length]',row)?.value),width:num($('[data-size-width]',row)?.value),manufacturingType:manufacturingTypeForRow(row)});
+        recalc();return;
+      }
       if (e.target.matches('[data-size-manufacturing-type]')) {
         syncLegacySizeFields(row);
         if (row.dataset.sizeMode === "standard") {
