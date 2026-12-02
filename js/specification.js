@@ -115,7 +115,9 @@
         const catalog=selection.catalogItemId||part.catalogItemId||(edge.mode==='attached'?null:edge.catalogItemId);
         const width=part.widthMm??selection.widthMm??edge.widthMm;
         const thickness=part.thicknessMm??selection.thicknessMm??edge.thicknessMm;
-        return {record,part,key:JSON.stringify([catalog,width,thickness]),catalog,
+        return {record,part,key:JSON.stringify([catalog || [selection.displayName || part.displayName || edge.displayName || edge.veneerName,selection.typeId || edge.typeId,selection.manualOrderPricePerM2 ?? part.manualOrderPricePerM2],width,thickness]),catalog,
+          customAttached:edge.mode==='attached'&&Boolean(selection.orderedProgram||selection.customOrder||part.orderedProgram||((selection.orderPosition||part.orderPosition)&&!(selection.stockProgram||part.stockProgram))),
+          embeddedExtra:part.minimumExtraMeters||0,
           meters:part.calculatedMeters||0,
           originalRate:selection.pricePerRunningM??part.pricePerRunningM??(edge.mode==='attached'?null:edge.pricePerRunningM),
           levels:selection.volumePriceLevels??part.volumePriceLevels??edge.volumePriceLevels,
@@ -130,7 +132,13 @@
         (range.maxRunningM===null||range.maxRunningM===undefined||(range.maxExclusive?total<range.maxRunningM:total<=range.maxRunningM)));
       const volume=range?entry.levels?.[range.id]:null;
       const rate=entry.catalog&&Number.isFinite(volume)&&Number.isFinite(entry.originalRate)?Math.min(volume,entry.originalRate):entry.originalRate;
-      return {...entry,rate,total,condition:rate<entry.originalRate?range:null,delta:Number.isFinite(rate)&&Number.isFinite(entry.originalRate)?roundMoney(entry.meters*(rate-entry.originalRate)):0};
+      const group=all.filter(other=>other.key===entry.key);
+      const groupMeters=group.reduce((sum,other)=>sum+other.meters,0);
+      // Charge the order minimum once, then remove any minimum already included
+      // by the individual calculators. Work meters are never changed here.
+      const extra=entry.customAttached&&group.find(other=>other.customAttached)===entry?Math.max(50-groupMeters,0):0;
+      return {...entry,rate,total,minimumExtraMeters:extra,billableMeters:entry.meters+extra,condition:rate<entry.originalRate?range:null,
+        delta:Number.isFinite(rate)&&Number.isFinite(entry.originalRate)?roundMoney(entry.meters*(rate-entry.originalRate)+extra*rate-entry.embeddedExtra*entry.originalRate):0};
     });
     return {entries,delta:entries.reduce((sum,entry)=>sum+entry.delta,0)};
   }
@@ -140,8 +148,8 @@
     return {...edge,materialCost:Number.isFinite(edge.materialCost)?edge.materialCost+discount.delta:null,
       pricePerRunningM:rates.length===1?rates[0]:null,
       positionSettings:edge.positionSettings?.map(item=>{
-        const rate=discount.entries.find(entry=>entry.part.position===item.position)?.rate;
-        return {...item,pricePerRunningM:rate??item.selection?.pricePerRunningM??item.pricePerRunningM};
+        const entry=discount.entries.find(entry=>entry.part.position===item.position);
+        return {...item,billableMeters:entry?.billableMeters??item.calculatedMeters,minimumExtraMeters:entry?.minimumExtraMeters??0,pricePerRunningM:entry?.rate??item.selection?.pricePerRunningM??item.pricePerRunningM};
       }),
       operationPricingStatus:inProduction(record)&&quoteState().valid?'included_in_production_quote':edge.operationPricingStatus};
   }
@@ -209,7 +217,7 @@
     const base=[String(index+1),join([edge.typeName,edge.displayName||edge.veneerName||edge.name,edge.comment,edge.priceCatalogSource]),n(edge.widthMm)+' / '+(edge.thicknessApplicable?n(edge.thicknessMm):'—')];
     const rows=[];
     if(edge.mode==='attached'){
-      (edge.positionSettings||[]).filter(item=>item.applies).forEach(item=>rows.push([(index+1)+'.'+item.position,join([edge.typeName,edge.displayName||edge.veneerName||edge.name,edge.comment,item.priceCatalogSource||edge.priceCatalogSource]),n(item.widthMm??edge.widthMm)+' / '+n(item.thicknessMm??edge.thicknessMm),item.sidesName||item.sides||item.sidesId||'—',n(item.geometricMeters),n(item.calculatedMeters),money(item.pricePerRunningM??item.selection?.pricePerRunningM??edge.pricePerRunningM),'В составе итога ниже','В составе итога ниже']));
+      (edge.positionSettings||[]).filter(item=>item.applies).forEach(item=>rows.push([(index+1)+'.'+item.position,join([edge.typeName,edge.displayName||edge.veneerName||edge.name,edge.comment,item.priceCatalogSource||edge.priceCatalogSource]),n(item.widthMm??edge.widthMm)+' / '+n(item.thicknessMm??edge.thicknessMm),item.sidesName||item.sides||item.sidesId||'—',n(item.geometricMeters),join([n(item.billableMeters??item.calculatedMeters),item.minimumExtraMeters>0?'Минимум 50 пог. м одинаковой заказной кромки по заказу':'']),money(item.pricePerRunningM??item.selection?.pricePerRunningM??edge.pricePerRunningM),'В составе итога ниже','В составе итога ниже']));
     }
     rows.push([...base,edge.mode==='attached'?'Итого по изделию':edge.sides||'—',n(edge.geometricMeters),join([n(edge.orderedMeters??edge.meters??edge.calculatedMeters),edge.manuallyAdjusted?'Ручная корректировка':'Автоматически']),money(edge.pricePerRunningM),inProduction(record)&&edge.mode==='attached'?(quoteState().valid?'В стоимости производства':'Уточняется'):money(edge.materialCost),edge.operationPricingStatus==='included_in_production_quote'?'В стоимости производства':edge.operationPricingStatus==='not_required'?'Не требуется':money(edge.operationCost)]);
     return rows;
@@ -217,6 +225,7 @@
   function conditions(){return records.flatMap((record,index)=>{
     const prefix=String(index+1),rows=[];
     edgeDiscount(record).entries.filter(entry=>entry.condition&&!(inProduction(record)&&record.edge?.mode==='attached')).forEach(entry=>rows.push([prefix,'Материал кромки',entry.condition.name,'Общий метраж '+n(entry.total)+' пог. м',money(entry.rate)+' / пог. м']));
+    edgeDiscount(record).entries.filter(entry=>entry.minimumExtraMeters>0).forEach(entry=>rows.push([prefix,'Материал заказной кромки','Минимальная партия 50 пог. м','Расход по заказу '+n(edgeEntries().filter(other=>other.key===entry.key).reduce((sum,other)=>sum+other.meters,0))+' пог. м',inProduction(record)?'Учтено в запросе производству':'Учтено в цене материала; работа — без запаса']));
     if(record.productType==='flooring'){
       if(record.discountPercent)rows.push([prefix,'Изделие',record.pricingTier?.name||'Скидка',n(record.discountPercent)+'%',money(record.discountAmount)]);
       (record.markups||[]).filter(item=>item.percent).forEach(item=>rows.push([prefix,'Изделие',item.name||item.label||item.id,n(item.percent)+'%','Учтено в цене']));

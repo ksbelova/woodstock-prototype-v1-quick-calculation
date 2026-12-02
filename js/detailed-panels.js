@@ -6060,15 +6060,23 @@
             const selection = item.selection;
             const meters = item.calculatedMeters;
             if (Number.isFinite(selection.pricePerRunningM)) {
-              const materialCost = meters * selection.pricePerRunningM;
-              const retailMaterialCost = Number.isFinite(selection.retailPricePerRunningM) ? meters * selection.retailPricePerRunningM : materialCost;
+              const sameMaterial = positionSettings.filter(other => other.applies && other.valid &&
+                other.selection?.catalogItemId === selection.catalogItemId &&
+                (selection.catalogItemId || (other.selection?.displayName === selection.displayName && other.selection?.typeId === selection.typeId)) &&
+                other.widthMm === item.widthMm && other.thicknessMm === item.thicknessMm);
+              const customMaterial = selection.orderedProgram || selection.customOrder || (selection.orderPosition && !selection.stockProgram);
+              const totalMeters = sameMaterial.reduce((sum, other) => sum + other.calculatedMeters, 0);
+              item.minimumExtraMeters = customMaterial && sameMaterial[0] === item ? Math.max(50 - totalMeters, 0) : 0;
+              item.billableMeters = meters + item.minimumExtraMeters;
+              const materialCost = item.billableMeters * selection.pricePerRunningM;
+              const retailMaterialCost = Number.isFinite(selection.retailPricePerRunningM) ? item.billableMeters * selection.retailPricePerRunningM : materialCost;
               materialCostTotal += materialCost;
               materialRates.add(selection.pricePerRunningM);
               addAttachedEdgePositionCost(validSizes.find((size) => size.rowId === item.rowId), materialCost, retailMaterialCost);
               breakdown.push({
                 label: `Кромка — материал · позиция ${item.position}`,
                 value: materialCost,
-                note: `${round(meters, 2)} пог. м × ${money(selection.pricePerRunningM)}/пог. м · ${selection.conditionName} · ширина ${selection.widthMm} мм.${selection.customOrder && Number.isFinite(selection.manualOrderPricePerM2) ? ` Цена заказной кромки ${money(selection.manualOrderPricePerM2)}/м².` : ""}`
+                note: `${round(item.billableMeters, 2)} пог. м × ${money(selection.pricePerRunningM)}/пог. м${item.minimumExtraMeters > 0 ? " · минимум 50 пог. м одинаковой заказной кромки" : ""} · ${selection.conditionName} · ширина ${selection.widthMm} мм.${selection.customOrder && Number.isFinite(selection.manualOrderPricePerM2) ? ` Цена заказной кромки ${money(selection.manualOrderPricePerM2)}/м².` : ""}`
               });
             } else {
               materialIncomplete = true;
@@ -9360,6 +9368,8 @@
             thicknessMm: Number.isFinite(item.thicknessMm) ? item.thicknessMm : null,
             widthMm: item.selection?.widthMm ?? null,
             catalogItemId: item.selection?.catalogItemId || null,
+            displayName: item.selection?.displayName || "",
+            typeId: item.selection?.typeId || "",
             priceCatalogSource: item.selection?.priceCatalogSource || null,
             priceCatalogUrl: item.selection?.priceCatalogUrl || null,
             priceCatalogCell: item.selection?.priceCatalogCell || null,
@@ -9377,6 +9387,8 @@
             orderRunningM: Number.isFinite(item.selection?.orderRunningM) ? item.selection.orderRunningM : null,
             geometricMeters: Number.isFinite(item.geometricMeters) ? item.geometricMeters : 0,
             calculatedMeters: Number.isFinite(item.calculatedMeters) ? item.calculatedMeters : 0,
+            minimumExtraMeters: item.minimumExtraMeters || 0,
+            billableMeters: item.billableMeters ?? item.calculatedMeters,
             reserveCoefficient: Number.isFinite(item.reserveCoefficient) ? item.reserveCoefficient : 1
           }))
         } : {}),

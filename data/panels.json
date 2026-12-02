@@ -162,7 +162,7 @@
       "vatIncluded": true,
       "minimumRunningM": 50,
       "minimumScope": "one_material",
-      "minimumOnAttachedEdges": "not_applied_pending_confirmation",
+      "minimumOnAttachedEdges": "50_running_meters_per_identical_ordered_edge_in_order",
       "leadTimeWorkingDays": [
         5,
         10
