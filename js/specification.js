@@ -25,9 +25,22 @@
   function status(message){$('pageStatus').textContent=message;}
   function saveOrder(){
     const next={...order};document.querySelectorAll('[data-order]').forEach(node=>next[node.id]=node.type==='checkbox'?node.checked:node.value);
+    if(next.packagingSelect!==order.packagingSelect){next.packagingCostInput='';$('packagingCostInput').value='';}
     try{sessionStorage.setItem(metadataKey,JSON.stringify(next));order=next;renderExtras();}catch(error){status('Не удалось сохранить данные заказа: '+error.message);}
   }
   function services(){return [...(order.packagingSelect?['Упаковка: '+order.packagingSelect]:[]),...Object.entries(serviceNames).filter(([id])=>order[id]).map(([,label])=>label)];}
+  function packagingState(){
+    const selected=Boolean(order.packagingSelect);
+    const cost=decimal(order.packagingCostInput);
+    const clientCost=cost===null?null:roundMoney(cost*1.5);
+    const valid=selected&&cost!==null&&Number.isSafeInteger(Math.round(cost*100))&&Number.isSafeInteger(Math.round(clientCost*100));
+    return {selected,valid,cost:valid?cost:null,clientCost:valid?clientCost:null,partial:selected&&!valid};
+  }
+  function serviceRows(){
+    const packaging=packagingState();
+    return [...(packaging.selected?[["Упаковка: "+order.packagingSelect,packaging.valid?money(packaging.clientCost):'Уточняется']]:[]),
+      ...Object.entries(serviceNames).filter(([id])=>order[id]).map(([,name])=>[name,'Уточняется'])];
+  }
   function known(record){
     if(record.pricingUnavailable || editorController && records[editorIndex]?.id === record.id && editorController.result?.()?.pricingUnavailable)return null;
     // A partial record with no calculated monetary amount is unknown, not a zero-ruble offer.
@@ -174,18 +187,18 @@
   function totals(){
     if(records.some(record=>record.pricingUnavailable) || editorController?.result?.()?.pricingUnavailable)return {total:null,vat:null,partial:true};
     const values=records.map(known).filter(Number.isFinite);
-    const quote=quoteState();
+    const quote=quoteState(),packaging=packagingState();
     // Sum only already rounded order lines in integer kopecks.
-    const cents=values.reduce((sum,value)=>sum+moneyCents(value),0)+(quote.valid?moneyCents(quote.clientCost):0);
-    const hasKnownAmount=values.length>0||quote.valid;
+    const cents=values.reduce((sum,value)=>sum+moneyCents(value),0)+(quote.valid?moneyCents(quote.clientCost):0)+(packaging.valid?moneyCents(packaging.clientCost):0);
+    const hasKnownAmount=values.length>0||quote.valid||packaging.valid;
     const total=hasKnownAmount?cents/100:null;
     const vats=records.map((record,index)=>editorController&&index===editorIndex?(editorController.result?.()?.vat??null):record.specification?.knownVat??record.vat);
     // VAT is included in the rounded gross total, not added on top.
     const vat=productType==='plate'
       ? (hasKnownAmount?roundMoney(total*0.22/1.22):null)
       : records.length&&values.length===records.length&&vats.every(Number.isFinite)
-        ? roundMoney(vats.reduce((sum,value)=>sum+value,0)):null;
-    return {total,vat,partial:records.some(partial)||services().length>0||edgeMinimumIssues().length>0};
+        ? roundMoney(vats.reduce((sum,value)=>sum+value,0)+(packaging.valid?packaging.clientCost*0.22/1.22:0)):null;
+    return {total,vat,partial:records.some(partial)||packaging.partial||Object.keys(serviceNames).some(id=>order[id])||edgeMinimumIssues().length>0};
   }
   function table(headers,rows,classes=''){
     return '<div class="spec-table-wrap"><table class="spec-table '+classes+'"><thead><tr>'+headers.map(value=>'<th scope="col">'+esc(value)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(value=>'<td>'+esc(value??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
@@ -454,11 +467,14 @@
   function renderExtras(){
     renderProduction();
     ['companyNameField','innField'].forEach(id=>$(id).classList.toggle('is-hidden',order.clientTypeSelect!=='company'));
-    const selected=services();$('servicesTable').innerHTML=selected.length?costLines(selected.map(name=>[name,'Уточняется'])):'';
+    const selected=services(),packaging=packagingState();
+    $('packagingCostField').classList.toggle('is-hidden',!packaging.selected);
+    $('packagingCostError').classList.toggle('is-hidden',!packaging.selected||!String(order.packagingCostInput??'').trim()||packaging.valid);
+    $('servicesTable').innerHTML=costLines(serviceRows());
     const result=totals();$('totalLabel').textContent=result.partial?'Стоимость рассчитанной части с НДС':'Итого с НДС';$('orderTotal').textContent=money(result.total);$('orderVat').textContent='В том числе НДС: '+money(result.vat);
     const displayRows=records.flatMap((record,index)=>[['Изделие №'+(index+1),money(productDisplayCost(record)),inProduction(record)?'Материалы изделия':partial(record)?'Рассчитанная часть':''],...(record.edge?.mode==='separate'?[['Кромка в рулоне · к изделию '+(index+1),money(rollCost(record)),'Материал отдельно']]:[])]);
     if(quoteState().scope.length)displayRows.push(['Производство для клиента',money(quoteState().clientCost),'']);
-    if(selected.length)displayRows.push(['Упаковка и услуги','Уточняется',selected.join(', ')]);
+    displayRows.push(...serviceRows().map(row=>[...row,row[0].startsWith('Упаковка:')&&packaging.valid?'Наценка 50% включена':'']));
     $('orderBreakdown').innerHTML=costLines(displayRows);
     $('summaryState').textContent=!records.length?'Нет позиций':result.partial?'Неполный расчёт':'Расчёт выполнен';
     $('summaryState').classList.toggle('spec-tag--warning',result.partial);
@@ -468,7 +484,8 @@
     $('servicesPreview').textContent=(selected.length?selected.join(', '):'Упаковка и услуги не выбраны');
     const quote=quoteState();$('productionState').textContent=!quote.scope.length?'Не требуется':quote.valid?'Сумма подтверждена':quote.stale?'Нужно повторное подтверждение':'Не подтверждена';$('productionState').classList.toggle('spec-tag--warning',!!quote.scope.length&&!quote.valid);
 
-    $('partialNote').classList.toggle('is-hidden',!edgeMinimumIssues().length);$('partialNote').textContent=edgeMinimumIssues().join(' ');
+    const pendingNotes=[...edgeMinimumIssues(),...(packaging.partial?['Стоимость упаковки не включена: укажите сумму от производства.']:[])];
+    $('partialNote').classList.toggle('is-hidden',!pendingNotes.length);$('partialNote').textContent=pendingNotes.join(' ');
     refreshPositionStatuses();
   }
   function closeEditor(){
@@ -833,7 +850,7 @@
       if(effectiveWarnings(record).length)before.push({text:effectiveWarnings(record).join('\n'),style:'infoSmall',margin:[0,0,0,8]});
       if(record.productType!=='plate' && record.specification?.unallocatedCost)before.push({text:'Общие затраты изделия '+(index+1)+', не распределённые по строкам: '+money(record.specification.unallocatedCost)+'. Уже включены в итог.',style:'infoSmall'});
     });
-    if(services().length)before.push(...pdfTable('Упаковка и услуги',['Услуга','Стоимость'],services().map(name=>[name,'Уточняется']),[400,139]));
+    if(services().length)before.push(...pdfTable('Упаковка и услуги',['Услуга','Стоимость'],serviceRows(),[400,139]));
     if(order.servicesCommentInput)before.push({text:'Комментарий к услугам: '+order.servicesCommentInput,style:'infoText'});
     if(conditions().length)before.push(...pdfTable('Применённые ценовые условия — уже учтены в цене',['Изделие','Составляющая','Условие','Значение','Результат'],conditions(),[28,100,160,120,131]));
     before.push(...pdfTable('Итог по изделиям',['Изделие','Стоимость с НДС'],records.map((record,index)=>[(index+1)+'. '+(record.title||record.species),money(known(record))]).concat(quoteState().scope.length?[["Производство для клиента общей суммой",money(quoteState().clientCost)]]:[]),[400,139]));
@@ -909,7 +926,7 @@
       [],['Составляющая','Сумма с НДС, ₽'],['Себестоимость производства',cost(quoteState().cost)],['Наценка, %',cost(quoteState().markup)],['Производство для клиента',cost(quoteState().clientCost)]
     ]});
     sheets.push({name:'Оформление',rows:[['Параметр','Значение'],...[
-      ['Менеджер / ЛПР',order.managerNameInput],['Филиал',order.branchSelect],['Статус',order.orderStatusSelect],['Клиент',order.clientNameInput],['Телефон',order.clientPhoneInput],['Email',order.clientEmailInput],['Тип клиента',order.clientTypeSelect==='company'?'Юрлицо':'Физлицо'],...(order.clientTypeSelect==='company'?[['Компания',order.companyNameInput],['ИНН',order.clientInnInput]]:[]),...services().map(name=>[name,'Стоимость уточняется']),['Комментарий к услугам',order.servicesCommentInput]
+      ['Менеджер / ЛПР',order.managerNameInput],['Филиал',order.branchSelect],['Статус',order.orderStatusSelect],['Клиент',order.clientNameInput],['Телефон',order.clientPhoneInput],['Email',order.clientEmailInput],['Тип клиента',order.clientTypeSelect==='company'?'Юрлицо':'Физлицо'],...(order.clientTypeSelect==='company'?[['Компания',order.companyNameInput],['ИНН',order.clientInnInput]]:[]),...serviceRows().map(row=>row[0].startsWith('Упаковка:')&&packagingState().valid?[row[0],packagingState().clientCost]:row),['Комментарий к услугам',order.servicesCommentInput]
     ],...(conditions().length?[[],['Применённые условия — уже учтены'],['Изделие','Составляющая','Условие','Значение','Результат'],...conditions()]:[])]});return sheets;
   }
   $('downloadExcel').addEventListener('click',()=>{
