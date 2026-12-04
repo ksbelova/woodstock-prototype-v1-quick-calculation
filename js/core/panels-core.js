@@ -277,9 +277,9 @@
     if (level.minNote) {
       const thick = parseNumber(item.thicknessMm ?? veneerThickness);
       const thickOrExotic = (Number.isFinite(thick) && thick >= 1) || item.exoticOrThick;
-      const thresholds = { volume1: thickOrExotic ? 50 : 100, volume2: thickOrExotic ? 149 : 300, volume3: thickOrExotic ? 300 : 1000 };
+      const thresholds = { volume1: thickOrExotic ? 50 : 100, volume2: thickOrExotic ? 149 : 300, volume3: thickOrExotic ? 299 : 1000 };
       const min = thresholds[level.id];
-      const exclusiveMinimum = (level.id === "volume3" && !thickOrExotic) || (level.id === "volume2" && thickOrExotic);
+      const exclusiveMinimum = level.id === "volume3" || (level.id === "volume2" && thickOrExotic);
       if (min && Number.isFinite(purchase.area) && (exclusiveMinimum ? purchase.area <= min : purchase.area < min)) {
         const thresholdDescription = exclusiveMinimum ? `действует при объёме свыше ${min}` : `начинается с ${min}`;
         warnings.push(`${label}: выбранный объёмный уровень ${thresholdDescription} м² для этой группы; рассчитано к закупке ${round(purchase.area, 2)} м².`);
@@ -602,11 +602,11 @@
       const thresholds = {
         volume1: thickOrExotic ? 50 : 100,
         volume2: thickOrExotic ? 149 : 300,
-        volume3: thickOrExotic ? 300 : 1000
+        volume3: thickOrExotic ? 299 : 1000
       };
       for (const level of levels) {
         const min = thresholds[level.id];
-        const exclusiveMinimum = (level.id === "volume3" && !thickOrExotic) || (level.id === "volume2" && thickOrExotic);
+        const exclusiveMinimum = level.id === "volume3" || (level.id === "volume2" && thickOrExotic);
         if (Number.isFinite(min) && (exclusiveMinimum ? area > min : area >= min)) selected = { ...level, minM2: min };
       }
     } else {
@@ -630,7 +630,7 @@
       const thickOrExotic = veneerThicknessFromItem(item) >= 1 || item.exoticOrThick;
       if (selected.id === "volume1" && !thickOrExotic) name = "Объём от 100 до 300 м² (не включая 300)";
       if (selected.id === "volume2") name = thickOrExotic
-        ? "Объём свыше 149 и менее 300 м²" : "Объём 300–1000 м²";
+        ? "Объём свыше 149 до 299 м² включительно" : "Объём 300–1000 м²";
     }
     return { ...selected, name, price: parseNumber(item.prices?.[selected.id]) };
   }

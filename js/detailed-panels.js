@@ -4374,7 +4374,7 @@
   function standardProductionRateRowFor(thicknessRaw, sides, veneerThickness = selectedVeneerThickness(), baseId = selectedBase()?.id || "mdf") {
     const key = normalizeThicknessKey(thicknessRaw);
     if (isDetailedPanelCalculation() && baseId === "mdf" && key === "6+6+6") return null;
-    if (isDetailedPanelCalculation() && (!Number.isFinite(veneerThickness) || !(Math.abs(veneerThickness - 0.6) < 0.001 || veneerThickness >= 1.5))) return null;
+    if (!Number.isFinite(veneerThickness) || !(Math.abs(veneerThickness - 0.6) < 0.001 || veneerThickness >= 1.5)) return null;
     const thicknessClass = Number.isFinite(veneerThickness) && veneerThickness >= 1.5 ? "1.5+" : "0.6";
     return (data?.standardProductionRates || []).find((item) => (
       item.baseId === baseId &&
