@@ -660,7 +660,10 @@
   function material(side, fallback) {
     return side
       ? join([
-          side.name,
+          side.displayName || side.name,
+          side.pricePositionName && side.pricePositionName !== (side.displayName || side.name)
+            ? "Позиция прайса: " + side.pricePositionName
+            : "",
           side.article ? "Артикул: " + side.article : "",
           side.typeName,
           Number.isFinite(side.thicknessMm) ? n(side.thicknessMm) + " мм" : "",
@@ -1107,7 +1110,7 @@
       [record.base, record.baseThickness != null ? record.baseThickness + " мм" : ""]
         .filter(Boolean)
         .join(" ");
-    const face = record.materialSides?.A?.name || record.veneerA;
+    const face = record.materialSides?.A?.displayName || record.materialSides?.A?.name || record.veneerA;
     return [base, face].filter(Boolean).join(" · ") || "Плитное изделие";
   }
   function thicknessLabel(value) {
@@ -1138,7 +1141,7 @@
     const sizes = record.sizes || [];
     const kinds = [...new Set(sizes.map(manufacturingLabel).filter(Boolean))];
     const thickness = thicknessLabel(record.materialSides?.A?.thicknessMm ?? record.veneerThickness);
-    const face = record.materialSides?.A?.name || record.veneerA || "";
+    const face = record.materialSides?.A?.displayName || record.materialSides?.A?.name || record.veneerA || "";
     const hasThickness = thickness && face.replace(/\./g, ",").includes(thickness.replace(/\./g, ","));
     return [
       kinds.length === 1 ? kinds[0] : kinds.length > 1 ? "Разные типы изготовления" : "",
