@@ -3691,7 +3691,8 @@
     forceRetail = false,
   ) {
     if (!item || !Number.isFinite(requiredArea) || requiredArea <= 0) return null;
-    const basis =
+    const detailed = isDetailedPanelCalculation();
+    const rawBasis =
       basisOverride && Number.isFinite(num(basisOverride.area))
         ? {
             area: num(basisOverride.area),
@@ -3699,6 +3700,11 @@
             exact: basisOverride.exact !== false,
           }
         : Core.veneerVolumeBasis(item, requiredArea);
+    // Remove floating-point noise at tier boundaries without rounding purchase quantities.
+    const basis =
+      detailed && Number.isFinite(rawBasis.area)
+        ? { ...rawBasis, area: round(rawBasis.area, 9) }
+        : rawBasis;
     const retailPriceRaw = num(item.prices?.retail);
     const retailPrice = Number.isFinite(retailPriceRaw) && retailPriceRaw >= 0 ? retailPriceRaw : null;
     const retailPricePerM2 = veneerPricePerM2(item, retailPrice);
@@ -3712,6 +3718,12 @@
         applicable.find(
           (candidate) => candidate.source === "client" && candidate.levelId === requestedCondition,
         ) || null;
+      if (detailed && selectedCondition)
+        selectedCondition = applicable.reduce(
+          (best, candidate) =>
+            candidate.source === "volume" && candidate.targetPrice < best.targetPrice ? candidate : best,
+          selectedCondition,
+        );
       conditionUnresolved = !selectedCondition;
     } else {
       const retailCandidate = Number.isFinite(retailPrice)
