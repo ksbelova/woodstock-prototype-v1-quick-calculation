@@ -1687,6 +1687,7 @@ function renderSpecification() {
   // к добавлению в спецификацию: для превью нужны только поля, влияющие на расчёт.
   const calc = calculatePricePreview();
   const baseThickness = currentBaseThickness();
+  const valueOrEmpty = (value) => (value === "—" ? "" : value);
 
   const standardBaseThicknessMm = standardBaseThickness();
   const nonstandardBaseThickness =
@@ -1697,7 +1698,7 @@ function renderSpecification() {
   ui.specBase.textContent =
     baseThickness !== null
       ? `${baseMaterialLabel(item?.baseMaterial || flooringData?.meta?.baseMaterial)} · ${number.format(baseThickness)} мм${nonstandardBaseThickness ? "*" : ""}`
-      : "—";
+      : "";
   ui.specBaseNote.classList.toggle("is-hidden", !nonstandardBaseThickness);
   const materialTypeId = item?.materialType || form.materialType.value;
   const speciesValue = exactSpeciesItem()?.species || "";
@@ -1705,74 +1706,74 @@ function renderSpecification() {
   const multishpon = speciesMatch?.materialType === "multishpon";
   const multishponParts = Core.splitMultishponName(flooringData, speciesValue);
 
-  ui.specCountry.textContent = selectedVeneerDefinition()?.country || "—";
+  ui.specCountry.textContent = selectedVeneerDefinition()?.country || "";
   ui.specMaterialType.textContent =
     item?.materialTypeName ||
-    (form.materialType.value ? form.materialType.options[form.materialType.selectedIndex].text : "—");
+    (form.materialType.value ? form.materialType.options[form.materialType.selectedIndex].text : "");
   ui.specMaterialTypeRow.classList.remove("is-hidden");
   ui.specSpeciesNameRow.classList.toggle("is-hidden", !multishpon);
 
   if (multishpon) {
     ui.specSpeciesLabel.textContent = "Коллекция";
-    ui.specSpecies.textContent = multishponParts.collection || "—";
-    ui.specSpeciesName.textContent = multishponParts.name || "—";
+    ui.specSpecies.textContent = multishponParts.collection || "";
+    ui.specSpeciesName.textContent = multishponParts.name || "";
   } else {
     ui.specSpeciesLabel.textContent = materialTypeId === "design" ? "Порода дерева и оттенок" : "Порода";
-    ui.specSpecies.textContent = speciesValue || "—";
-    ui.specSpeciesName.textContent = "—";
+    ui.specSpecies.textContent = speciesValue || "";
+    ui.specSpeciesName.textContent = "";
   }
 
-  ui.specTopLayer.textContent = form.topLayer.value || "—";
-  ui.specConnection.textContent = connectionTypeForLength(form.length.value);
+  ui.specTopLayer.textContent = form.topLayer.value || "";
+  ui.specConnection.textContent = connectionTypeForLength(form.length.value, "");
   ui.specSorting.textContent = "Селект+";
   const patternTypeValue = form.patternType.value;
   const showPatternType = Boolean(
     speciesMatch && speciesMatch.materialType !== "multishpon" && patternTypeValue,
   );
   ui.specPatternTypeRow.classList.toggle("is-hidden", !showPatternType);
-  ui.specPatternType.textContent = showPatternType ? patternTypeValue : "—";
-  ui.specPattern.textContent = pattern?.id === "custom" ? "Индивидуальная раскладка" : pattern?.name || "—";
+  ui.specPatternType.textContent = showPatternType ? patternTypeValue : "";
+  ui.specPattern.textContent = pattern?.id === "custom" ? "Индивидуальная раскладка" : pattern?.name || "";
 
   const effectiveAngle = effectivePatternAngle(pattern);
   const showAngle = pattern?.id === "french_herringbone" || pattern?.id === "hungarian_herringbone";
   ui.specAngleRow.classList.toggle("is-hidden", !showAngle);
-  ui.specAngle.textContent = effectiveAngle !== null ? `${effectiveAngle}°` : "—";
+  ui.specAngle.textContent = effectiveAngle !== null ? `${effectiveAngle}°` : "";
   ui.specWidth.textContent =
     pattern && validNumberValue(form.width, pattern.limits.minWidth, pattern.limits.maxWidth, 0.01)
       ? `${number.format(Number(form.width.value))} мм`
-      : "—";
+      : "";
   ui.specLength.textContent =
     pattern && validNumberValue(form.length, pattern.limits.minLength, pattern.limits.maxLength, 0.01)
       ? `${number.format(Number(form.length.value))} мм`
-      : "—";
-  ui.specChamfer.textContent = chamferLabel(form.topLayer.value);
+      : "";
+  ui.specChamfer.textContent = valueOrEmpty(chamferLabel(form.topLayer.value));
 
-  ui.specCoating.textContent = coating?.id === "oil" ? "Твердое воск-масло" : coating?.name || "—";
+  ui.specCoating.textContent = coating?.id === "oil" ? "Твердое воск-масло" : coating?.name || "";
   const showGloss = Boolean(coating?.glossRequired);
   ui.specGlossRow.classList.toggle("is-hidden", !showGloss);
   ui.specGloss.textContent =
-    showGloss && form.gloss.value ? `${number.format(Number(form.gloss.value))}%` : "—";
+    showGloss && form.gloss.value ? `${number.format(Number(form.gloss.value))}%` : "";
 
   ui.specBaseArea.textContent = validNumberValue(form.boardArea, 0.01, Infinity, 0.01)
     ? `${number.format(Number(form.boardArea.value))} м²`
-    : "—";
+    : "";
   ui.specWaste.textContent = validNumberValue(form.waste, 0, 30, 0.01)
     ? `${number.format(Number(form.waste.value))}%`
-    : "—";
+    : "";
   ui.specAreaWithWaste.textContent = calc
     ? `${number.format(calc.areaWithWaste)} м²`
     : priceArea() !== null
       ? `${number.format(priceArea())} м²`
-      : "—";
+      : "";
 
-  ui.specUnderfloorHeating.textContent = Core.underfloorHeatingLabel(form.topLayer.value);
+  ui.specUnderfloorHeating.textContent = valueOrEmpty(Core.underfloorHeatingLabel(form.topLayer.value));
 
   const beforeDiscount = calc ? calc.baseCost * (1 + calc.markupPercent / 100) : 0;
   const discount = calc ? Math.max(0, beforeDiscount - calc.total) : 0;
-  ui.specBeforeDiscount.textContent = calc ? Core.formatMoney(beforeDiscount) : "—";
-  ui.specDiscount.textContent = calc ? (discount >= 0.005 ? "−" + Core.formatMoney(discount) : "0 ₽") : "—";
-  ui.specTotal.textContent = calc ? Core.formatMoney(calc.total) : "—";
-  ui.specVat.textContent = calc ? Core.formatMoney(calc.vat) : "—";
+  ui.specBeforeDiscount.textContent = calc ? Core.formatMoney(beforeDiscount) : "";
+  ui.specDiscount.textContent = calc ? (discount >= 0.005 ? "−" + Core.formatMoney(discount) : "0 ₽") : "";
+  ui.specTotal.textContent = calc ? Core.formatMoney(calc.total) : "";
+  ui.specVat.textContent = calc ? Core.formatMoney(calc.vat) : "";
 
   ui.priceStatus.textContent = "";
   ui.priceStatus.classList.add("is-hidden");
