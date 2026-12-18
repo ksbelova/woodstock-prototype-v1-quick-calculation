@@ -263,6 +263,14 @@
 .detailed-panels-page .size-row:not(.is-collapsed) > .size-row__header {
   margin-bottom: 16px;
 }
+.detailed-panels-page .standard-size-list--row.standard-size-list--invalid {
+  outline: 1px solid #b42318;
+  outline-offset: 4px;
+}
+.detailed-panels-page .size-row__header > [data-size-transition-header-error] {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 .detailed-panels-page .size-row > [data-size-manufacturing-field] {
   margin-bottom: 16px;
 }
