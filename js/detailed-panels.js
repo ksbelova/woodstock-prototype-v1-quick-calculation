@@ -2600,13 +2600,20 @@
   }
 
   function edgeFaceMatch(typeId) {
-    const name = veneerDisplayName(edgeDefaultVeneer());
+    const material = edgeDefaultVeneer();
+    const name = veneerDisplayName(material);
+    const groups = edgeNameGroups(typeId);
+    // Price-list veneer IDs are authoritative where present; text is fallback.
+    const linked = material?.id
+      ? groups.filter((group) => group.veneerIds?.includes(material.id))
+      : [];
+    if (linked.length === 1) return linked[0];
+    const byName = findEdgeNameGroup(typeId, name);
+    if (byName) return byName;
     return (
-      findEdgeNameGroup(typeId, name) ||
-      edgeNameGroups(typeId).find(
+      groups.find(
         (item) => edgeCatalogMaterialKey(item.veneerName || item.displayName) === edgeMaterialIdentity(name),
-      ) ||
-      null
+      ) || null
     );
   }
 
