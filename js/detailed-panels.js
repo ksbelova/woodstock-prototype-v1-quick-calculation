@@ -1472,7 +1472,7 @@
     // Keep distinct named materials (e.g. 3D, Frisse, Loft) separate.
     if (!isReadyShirt(item))
       return item?.type === "natural"
-        ? name.replace(/\s*\((?:Quarter|Crown|Rift|Panel|танг\.).*\)\s*$/i, "").trim()
+        ? name.replace(/\s*\((?:(?:H-|Short\s+)?(?:Quarter|Crown|Rift|Panel)|танг\.).*\)\s*$/i, "").trim()
         : name;
     const dims = Core.readyShirtDimensions(item);
     return dims ? `${name} — ${dims.lengthMm} × ${dims.widthMm} мм` : name;
