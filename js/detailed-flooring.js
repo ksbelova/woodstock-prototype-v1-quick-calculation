@@ -1211,7 +1211,7 @@ function effectiveMarkupRows(area) {
   if (smallAuto > 0) {
     definitions.push({
       id: "smallOrder",
-      name: "Увеличение стоимости за малый объём заказа",
+      name: "Доплата за малый объём заказа",
       automaticPercent: Number(smallAuto),
     });
   }
