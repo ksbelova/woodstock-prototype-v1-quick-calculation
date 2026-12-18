@@ -3581,7 +3581,7 @@
         form.veneerBInput.value = "";
         syncVeneerBCutUI(false);
       }
-      syncVeneerCutUI(false);
+      syncVeneerCutUI(true);
       updateVeneerBModeLabel();
       syncEdgeVeneerDefaults();
     }
@@ -3597,7 +3597,7 @@
         clearTouchedFields("veneerB", "veneerBCut");
         syncVeneerBCutUI(false);
       } else {
-        syncVeneerBCutUI(false);
+        syncVeneerBCutUI(true);
       }
     }
 
