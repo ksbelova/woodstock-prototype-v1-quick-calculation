@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Стеновые панели по вашим размерам — Woodstock</title>
     <link rel="stylesheet" href="../../css/main.css?v=20261217-structure" />
-    <link rel="stylesheet" href="../../css/quick-panels.css?v=20261217-structure" />
+    <link rel="stylesheet" href="../../css/quick-panels.css?v=20261218-wall-layout" />
   </head>
   <body class="quick-panels-page" data-panel-scenario="wall">
     <main class="start-page calc-page plate-page">
@@ -715,10 +715,15 @@
               </label>
             </div>
 
+            <p class="quick-fixed-request-note" id="quickFixedParametersNote">
+              <strong>Если нужны другие параметры, укажите их в комментарии.</strong>
+              Менеджер уточнит возможность изготовления и стоимость.
+            </p>
             <label class="field">
               <span class="field__label">Комментарий</span>
               <textarea
                 id="commentInput"
+                aria-describedby="quickFixedParametersNote"
                 rows="4"
                 placeholder="Дополнительные требования к изделию"
               ></textarea>
@@ -854,7 +859,7 @@
     <script src="../../js/core/panels-core.js"></script>
     <script src="../../js/core/quick-common.js"></script>
     <script src="../../js/core/specification-state.js"></script>
-    <script src="../../js/quick-panels.js?v=20261211-panel-review"></script>
+    <script src="../../js/quick-panels.js?v=20261218-wall-layout"></script>
     <script src="../../js/detailed-panels.js?v=20261211-panel-review"></script>
     <script src="../../js/core/select-menu.js?v=20261217-310"></script>
   </body>

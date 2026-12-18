@@ -162,10 +162,10 @@
         node = document.createElement("div");
         node.id = id;
         node.className = "quick-fixed-info";
-        const heading = document.createElement("p"),
-          strong = document.createElement("strong");
-        heading.className = "quick-fixed-info__parameters";
-        heading.append(strong);
+        const structured = Array.isArray(parameters);
+        const heading = document.createElement(structured ? "dl" : "p");
+        heading.className = structured ? "quick-fixed-info__summary" : "quick-fixed-info__parameters";
+        if (!structured) heading.append(document.createElement("strong"));
         const note = document.createElement("p");
         note.className = "field__note";
         const extra = document.createElement("p");
@@ -174,7 +174,23 @@
         block.querySelector("h2").after(node);
       }
       node.hidden = !visible;
-      node.querySelector("strong").textContent = parameters;
+      if (Array.isArray(parameters)) {
+        const summary = node.firstElementChild;
+        if (!summary.children.length) {
+          for (const [label] of parameters) {
+            const row = document.createElement("div");
+            const term = document.createElement("dt");
+            term.textContent = label;
+            row.append(term, document.createElement("dd"));
+            summary.append(row);
+          }
+        }
+        parameters.forEach(([, value], index) => {
+          summary.children[index].lastElementChild.textContent = value;
+        });
+      } else {
+        node.querySelector("strong").textContent = parameters;
+      }
       node.children[1].textContent = explanation;
       node.children[2].textContent = details;
       node.children[2].hidden = !details;
@@ -189,7 +205,10 @@
       info(
         "quickFixedBaseInfo",
         baseBlock,
-        text(form.baseSelect) + " · " + text(form.baseThicknessSelect),
+        [
+          ["Материал", text(form.baseSelect)],
+          ["Толщина", text(form.baseThicknessSelect)],
+        ],
         "Плита, которую мы фанеруем шпоном. В расчёте МДФ 10 мм, из него делается большинство стеновых панелей.",
       );
     }
@@ -213,7 +232,10 @@
     const veneerParameters = [],
       veneerNotes = [];
     if (wall) {
-      veneerParameters.push("Лицевая сторона: выбранный шпон 0,6 мм. Обратная сторона: черновой шпон");
+      veneerParameters.push(
+        ["Лицевая сторона", "Выбранный шпон 0,6 мм"],
+        ["Обратная сторона", "Черновой шпон"],
+      );
       veneerNotes.push(
         "Черновой шпон технический, любой породы, с природными особенностями древесины. Он не даёт панели повести, а после монтажа его не видно.",
       );
@@ -239,7 +261,7 @@
     info(
       "quickFixedVeneerInfo",
       veneerBlock,
-      veneerParameters.join(" · "),
+      wall ? veneerParameters : veneerParameters.join(" · "),
       veneerNotes.join(" "),
       "",
       veneerParameters.length > 0,
@@ -256,7 +278,7 @@
     const edgeParameters = [],
       edgeNotes = [];
     if (wall) {
-      edgeParameters.push("Кромка 1 мм по всему периметру");
+      edgeParameters.push(["Толщина", "1 мм"], ["Стороны облицовки", "По всему периметру"]);
       edgeNotes.push("Закрывает все торцы панели.");
       edgeNotes.push(
         "По умолчанию кромка в том же шпоне, что и лицевая сторона. Если нужна другая, введите название в поле.",
@@ -283,7 +305,7 @@
     info(
       "quickFixedEdgeInfo",
       edgeBlock,
-      edgeParameters.join(" · "),
+      wall ? edgeParameters : edgeParameters.join(" · "),
       edgeNotes.join(" "),
       edgeDetails.join(" · "),
       wall || attached || separate,
@@ -293,7 +315,12 @@
     const fixedFinishSides =
       finish && form.finishSidesSelect.closest(".field").hasAttribute("data-quick-hidden");
     const finishParameters = [];
-    if (wall) finishParameters.push("Матовый акриловый лак, 10% блеска, на лицевой стороне");
+    if (wall)
+      finishParameters.push(
+        ["Покрытие", "Матовый акриловый лак"],
+        ["Степень блеска", "10%"],
+        ["Сторона", "Лицевая"],
+      );
     else if (standard) finishParameters.push(text(form.finishSelect));
     if (!wall && fixedScheme)
       finishParameters.push(
@@ -310,7 +337,7 @@
     info(
       "quickFixedFinishInfo",
       finishBlock,
-      finishParameters.join(" · "),
+      wall ? finishParameters : finishParameters.join(" · "),
       finishExplanation,
       "",
       finishParameters.length > 0,
