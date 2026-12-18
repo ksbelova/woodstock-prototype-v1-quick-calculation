@@ -61,7 +61,7 @@
   };
 
   const preliminaryDisclaimer =
-    "Это предварительный расчёт. Точную стоимость назовёт менеджер, когда уточнит детали вашего заказа";
+    "Это предварительный расчёт. Точную стоимость назовёт менеджер, когда уточнит детали вашего заказа.";
   // Здесь меняется только язык сообщений для клиента, а не расчётные предупреждения.
   function clientWarningReason(raw) {
     const source = String(raw || "").trim();
@@ -129,9 +129,9 @@
       ? reasons.join("; ")
       : "стоимость материалов или работ, которые требуется уточнить";
     return (
-      "Это предварительный расчёт. В сумму пока не вошли: " +
+      "Расчёт неполный. В сумму пока не вошли: " +
       list +
-      ". Менеджер уточнит детали заказа и назовёт стоимость, максимально близкую к итоговой"
+      ". Окончательную стоимость уточнит менеджер."
     );
   }
   // Внутренние вопросы из вкладок «Краткий» и «Второй круг правок».
@@ -213,14 +213,14 @@
     const veneerParameters = [],
       veneerNotes = [];
     if (wall) {
-      veneerParameters.push("Лицевая сторона в выбранном шпоне 0,6 мм, обратная в черновом");
+      veneerParameters.push("Лицевая сторона: выбранный шпон 0,6 мм. Обратная сторона: черновой шпон");
       veneerNotes.push(
         "Черновой шпон технический, любой породы, с природными особенностями древесины. Он не даёт панели повести, а после монтажа его не видно.",
       );
     }
     if (!wall && fixedSides) veneerParameters.push("Фанеровка — " + text(form.veneeredSidesSelect));
     if (!wall && fixedBack) {
-      veneerParameters.push("На обороте — " + text(form.reverseSideSelect).toLocaleLowerCase("ru"));
+      veneerParameters.push("Обратная сторона — " + text(form.reverseSideSelect).toLocaleLowerCase("ru"));
       veneerNotes.push(
         "Обратная сторона закрывается техническим шпоном. Он нужен, чтобы изделие не повело. На нём допустимы природные особенности древесины.",
       );
@@ -233,7 +233,7 @@
       veneerNotes.push("Для выбранного материала в кратком расчёте используется прямая раскладка.");
     }
     if (fixedBackLayout) {
-      veneerParameters.push("Раскладка оборота — " + (text(form.layoutBSelect) || text(form.layoutSelect)));
+      veneerParameters.push("Раскладка обратной стороны — " + (text(form.layoutBSelect) || text(form.layoutSelect)));
       veneerNotes.push("Раскладка обратной стороны повторяет лицевую.");
     }
     info(
@@ -262,7 +262,7 @@
         "По умолчанию кромка в том же шпоне, что и лицевая сторона. Если нужна другая, введите название в поле.",
       );
     } else if (attached) {
-      edgeParameters.push("Облицовка кромкой");
+      edgeParameters.push("Облицовка изделия кромкой");
       if (text(form.edgeTypeSelect)) edgeParameters.push(text(form.edgeTypeSelect));
       edgeNotes.push(
         "Кромка закрывает торцы детали. Ширина подбирается автоматически по итоговой толщине изделия. Породу, толщину кромки и стороны облицовки выберите ниже.",
@@ -270,7 +270,7 @@
     } else if (separate) {
       edgeParameters.push("Кромка в рулоне");
       edgeNotes.push(
-        "Рулон рассчитывается по указанным вами ширине и метражу. Запас к метражу не добавляется.",
+        "Для самостоятельной оклейки изделия. Приходит по отдельной спецификации и отдельным счётом. Запас к метражу не добавляется.",
       );
     }
     if (!wall && fixedWidth && Number.isFinite(result?.edge?.widthMm))
@@ -301,10 +301,10 @@
       );
     if (!wall && fixedFinishSides) finishParameters.push(text(form.finishSidesSelect));
     const finishExplanation = wall
-      ? "Прозрачный, сохраняет рисунок шпона."
+      ? "Прозрачное покрытие подчёркивает текстуру шпона и долго сохраняет его цвет. В уходе достаточно влажной уборки."
       : standard && !finish
-        ? "В этом кратком расчёте плита рассчитывается без финишного покрытия. Если нужно покрытие, укажите пожелания в комментарии к заказу."
-        : "Для предварительного расчёта используется указанная технологическая схема покрытия. Доступные параметры финиша выберите ниже.";
+        ? "В этом расчёте плита без покрытия. Если нужно покрытие, укажите пожелания в комментарии к заказу."
+        : "Для предварительного расчёта используется указанная технологическая схема покрытия. Доступные параметры покрытия выберите ниже.";
     field(form.finishSelect, wall || standard);
     finishBlock.removeAttribute("data-summary-fixed");
     info(
@@ -349,9 +349,11 @@
     }
     if (wall && $("quickFinishExplanation")) {
       const descriptions = {
-        lacquer_acrylic: "Прозрачное покрытие, сохраняет рисунок шпона.",
-        lacquer_polyurethane: "Прозрачное покрытие, сохраняет рисунок шпона.",
-        enamel: "Непрозрачное цветное покрытие, перекрывает рисунок шпона, но сохраняет его фактуру.",
+        lacquer_acrylic:
+          "Прозрачное покрытие подчёркивает текстуру шпона и долго сохраняет его цвет. В уходе достаточно влажной уборки.",
+        lacquer_polyurethane:
+          "Прочное прозрачное покрытие, устойчивое к воде и моющим средствам. Подходит для кухонь.",
+        enamel: "Цветное покрытие скрывает рисунок шпона и сохраняет фактуру. Устойчиво к царапинам и влаге.",
       };
       const text = descriptions[form.finishSelect.value] || "";
       $("quickFinishExplanation").textContent = text;
@@ -408,7 +410,10 @@
             ? money(result.finalTotal) + " *"
             : "Стоимость рассчитает менеджер"
           : money(result.finalTotal);
-    $("priceLabel").textContent = "Ориентировочная стоимость с НДС";
+    $("priceLabel").textContent =
+      partial && hasKnownPrice && !result?.pricingUnavailable
+        ? "Стоимость рассчитанной части с НДС"
+        : "Ориентировочная стоимость с НДС";
     $("partialWarning")
       .closest(".spec-panel")
       ?.querySelector(".spec-note")
@@ -721,7 +726,7 @@
       submit();
     });
     if (!wall && !api.form.veneeredSidesSelect.querySelector('option[value=""]'))
-      api.form.veneeredSidesSelect.add(new Option("Выберите вариант", ""), 0);
+      api.form.veneeredSidesSelect.add(new Option("Выберите вариант фанеровки", ""), 0);
     api.form.veneeredSidesSelect.value = wall ? "1" : "";
     if (standard) api.form.finishSelect.value = "none";
     else {

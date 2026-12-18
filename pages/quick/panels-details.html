@@ -22,7 +22,7 @@
           <section class="form-block">
             <h2>Изделие</h2>
             <label class="field">
-              <span class="field__label">Тип изделия</span>
+              <span class="field__label">Тип</span>
               <select id="productKindSelect">
                 <option value="">Выберите тип изделия</option>
                 <option value="facade">Фасад</option>
@@ -30,7 +30,7 @@
                 <option value="countertop">Столешница</option>
                 <option value="window_sill">Подоконник</option>
                 <option value="ceiling_panel">Потолочная панель</option>
-                <option value="other">Другая деталь</option>
+                <option value="other">Другое изделие</option>
               </select>
             </label>
             <p class="field__note is-hidden" id="otherProductHint">
@@ -42,7 +42,7 @@
             <h2>Основа</h2>
             <div class="field-grid field-grid--two">
               <label class="field">
-                <span class="field__label">Основа</span>
+                <span class="field__label">Материал</span>
                 <select id="baseSelect">
                   <option value="">Выберите основу</option>
                 </select>
@@ -80,7 +80,7 @@
                     id="veneerAInput"
                     type="text"
                     autocomplete="off"
-                    placeholder="Введите наименование шпона"
+                    placeholder="Выберите шпон"
                     aria-controls="veneerASuggestions"
                     aria-expanded="false"
                   />
@@ -109,8 +109,8 @@
               <label class="field is-hidden" id="veneeredSidesField">
                 <span class="field__label">Фанеровка</span>
                 <select id="veneeredSidesSelect">
-                  <option value="1">с одной стороны</option>
-                  <option value="2">с двух сторон</option>
+                  <option value="1">С одной стороны</option>
+                  <option value="2">С двух сторон</option>
                 </select>
               </label>
             </div>
@@ -131,7 +131,7 @@
                 <span class="field__label">Порода на обратной стороне</span>
                 <select id="veneerBModeSelect">
                   <option value="same">Такой же, как лицевая сторона</option>
-                  <option value="other">Другой материал</option>
+                  <option value="other">Другой шпон</option>
                   <option value="rough" hidden disabled>Черновой шпон</option>
                 </select>
                 <span class="field__error" id="veneerBModeHint"></span>
@@ -184,7 +184,7 @@
 
             <div class="field-grid field-grid--two is-hidden" id="veneerLayoutGrid">
               <label class="field is-hidden" id="veneerCutField">
-                <span class="field__label">Тип рисунка</span>
+                <span class="field__label">Тип рисунка лицевой стороны</span>
                 <select id="veneerCutSelect" aria-describedby="veneerCutHint">
                   <option value="">Выберите тип рисунка</option>
                 </select>
@@ -257,23 +257,23 @@
           <section class="form-block">
             <h2>Кромка</h2>
             <label class="field" data-quick-hidden>
-              <span class="field__label">Кромка</span>
+              <span class="field__label">Выбор</span>
               <select id="edgeModeSelect">
-                <option value="none">Не нужна</option>
-                <option value="attached">Кромление детали</option>
+                <option value="none">Без кромки</option>
+                <option value="attached">Облицовка изделия кромкой</option>
               </select>
             </label>
 
             <div class="conditional-block is-hidden" id="attachedEdgeFields">
               <div class="field-grid field-grid--two">
                 <label class="field">
-                  <span class="field__label">Стороны кромления</span>
+                  <span class="field__label">Стороны облицовки</span>
                   <select id="edgeSidesSelect">
-                    <option value="">Выберите стороны кромления</option>
+                    <option value="">Выберите стороны облицовки</option>
                   </select>
                 </label>
                 <label class="field" data-quick-hidden>
-                  <span class="field__label">Тип кромки</span>
+                  <span class="field__label">Вид</span>
                   <select id="edgeTypeSelect">
                     <option value="">Выберите тип кромки</option>
                   </select>
@@ -307,7 +307,7 @@
                     ></div>
                   </div>
                   <span class="field__note"
-                    >Подставляется по шпону лицевой стороны. Можно выбрать другой материал. Цена берётся из
+                    >Подставляется по шпону лицевой стороны. Можно выбрать другой шпон. Цена берётся из
                     прайса кромки.</span
                   >
                   <span class="field__error" id="edgeMaterialError"></span>
@@ -316,7 +316,7 @@
                 <label class="field is-hidden" id="edgeThicknessField">
                   <span class="field__label">Толщина, мм</span>
                   <select id="edgeThicknessSelect">
-                    <option value="">Выберите толщину кромки</option>
+                    <option value="">Выберите толщину</option>
                   </select>
                 </label>
               </div>
@@ -325,7 +325,7 @@
                 <label class="field" id="edgeWidthField">
                   <span class="field__label">Ширина, мм</span>
                   <select id="edgeWidthSelect" disabled>
-                    <option value="">Выберите позицию кромки</option>
+                    <option value="">Выберите ширину кромки</option>
                   </select>
                   <span class="field__note">Рассчитывается автоматически по толщине изделия.</span>
                 </label>
@@ -379,7 +379,7 @@
               ></label>
               <div class="field-grid field-grid--two">
                 <label class="field" data-quick-hidden>
-                  <span class="field__label">Тип кромки</span>
+                  <span class="field__label">Вид</span>
                   <select id="separateEdgeTypeSelect">
                     <option value="">Выберите тип кромки</option>
                   </select>
@@ -432,7 +432,7 @@
                     ></div>
                   </div>
                   <span class="field__note"
-                    >Подставляется по шпону лицевой стороны. Можно выбрать другой материал. Цена берётся из
+                    >Подставляется по шпону лицевой стороны. Можно выбрать другой шпон. Цена берётся из
                     прайса кромки.</span
                   >
                   <span class="field__error" id="separateEdgeMaterialError"></span>
@@ -441,7 +441,7 @@
                 <label class="field is-hidden" id="separateEdgeThicknessField">
                   <span class="field__label">Толщина, мм</span>
                   <select id="separateEdgeThicknessSelect">
-                    <option value="">Выберите толщину кромки</option>
+                    <option value="">Выберите толщину</option>
                   </select>
                 </label>
               </div>
@@ -450,7 +450,7 @@
                 <label class="field" id="separateEdgeWidthField">
                   <span class="field__label">Ширина, мм</span>
                   <select id="separateEdgeWidthSelect" disabled>
-                    <option value="">Выберите позицию кромки</option>
+                    <option value="">Выберите ширину кромки</option>
                   </select>
                 </label>
                 <label class="field is-hidden" id="separateEdgeOrderWidthField">
@@ -475,7 +475,7 @@
                 <span class="field__label">Комментарий</span>
                 <textarea id="edgeCommentInput" rows="3"></textarea>
                 <span class="field__note"
-                  >Укажите при необходимости цвет, артикул или другие требования к кромке.</span
+                  >При необходимости укажите дополнительные требования.</span
                 >
               </label>
             </div>
@@ -552,7 +552,7 @@
           <section class="form-block" id="quickFinishSection">
             <h2>Финишное покрытие</h2>
             <label class="field">
-              <span class="field__label">Финишное покрытие</span>
+              <span class="field__label">Вид</span>
               <select id="finishSelect"></select>
             </label>
 
@@ -580,7 +580,7 @@
                     ></span>
                   </label>
                   <label class="field" id="lacquerProcessField">
-                    <span class="field__label">Технологическая схема лака</span>
+                    <span class="field__label">Схема покрытия</span>
                     <select id="lacquerProcessSelect"></select>
                     <span
                       class="field__error is-hidden"
@@ -610,7 +610,7 @@
 
               <div class="field-grid field-grid--two is-hidden" id="enamelParameterFields">
                 <label class="field">
-                  <span class="field__label">Технологическая схема эмали</span>
+                  <span class="field__label">Схема покрытия</span>
                   <select id="enamelVariantSelect"></select>
                   <span
                     class="field__error is-hidden"
@@ -636,7 +636,7 @@
             <h2>Цена</h2>
 
             <label class="field">
-              <span class="field__label">Условие клиента</span>
+              <span class="field__label">Категория клиента</span>
               <select id="clientConditionSelect"></select>
               <span class="field__note is-hidden" id="clientConditionNote"></span>
             </label>
@@ -647,7 +647,7 @@
             </div>
 
             <section class="is-hidden" id="priceAdjustmentsBlock">
-              <h3 class="subheading">Условия, влияющие на цену</h3>
+              <h3 class="subheading">Условия</h3>
               <div class="dynamic-adjustments" id="priceAdjustmentsList"></div>
             </section>
 
@@ -827,7 +827,7 @@
             </div>
             <p class="spec-note">
               Это предварительный расчёт. Точную стоимость назовёт менеджер, когда уточнит детали вашего
-              заказа
+              заказа.
             </p>
             <p class="field-warning is-hidden" id="partialWarning"></p>
             <button class="next-step-button" id="getCalculationButton" type="button">

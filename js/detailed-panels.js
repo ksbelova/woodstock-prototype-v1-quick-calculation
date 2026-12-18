@@ -1424,9 +1424,11 @@
       form.veneerAInputLabel.textContent = isReady ? "Готовая рубашка" : "Порода на лицевой стороне";
     form.veneerAInput.placeholder = isReady
       ? "Введите наименование или артикул готовой рубашки"
-      : type
-        ? "Введите название шпона"
-        : "Введите наименование шпона";
+      : window.WoodstockPanelsView
+        ? "Выберите шпон"
+        : type
+          ? "Введите название шпона"
+          : "Введите наименование шпона";
   }
 
   function updateVeneerThicknessOptions({ preserve = true } = {}) {
@@ -2867,7 +2869,7 @@
     const auto = which === "attached" ? attachedEdgeMaterialAuto : separateEdgeMaterialAuto;
     controls.materialInput.disabled = !typeId;
     controls.materialInput.placeholder = typeId
-      ? isDetailedPanelCalculation()
+      ? isDetailedPanelCalculation() || window.WoodstockPanelsView
         ? "Выберите породу шпона"
         : "Введите наименование кромки"
       : "Сначала выберите тип кромки";
@@ -2970,7 +2972,9 @@
       controls.orderWidthInput.min = range?.min ?? 19;
       if (range) controls.orderWidthInput.max = range.max;
       else controls.orderWidthInput.removeAttribute("max");
-      controls.orderWidthInput.placeholder = range ? `От ${range.min} до ${range.max}` : "Укажите ширину";
+      controls.orderWidthInput.placeholder = range
+        ? `Укажите ширину от ${range.min} до ${range.max} мм`
+        : "Укажите ширину";
       const hint = controls.orderWidthField.querySelector(".field__note");
       if (hint)
         hint.textContent = range
@@ -3432,7 +3436,11 @@
       const valid = Number.isFinite(value) && (detailed ? value > 0 : value >= 50);
       recalc();
       setSeparateEdgeMetersError(
-        valid ? "" : detailed ? "Укажите метраж." : "Минимальный заказ кромки 50 пог. м",
+        valid
+          ? ""
+          : detailed || !Number.isFinite(value) || value <= 0
+            ? "Укажите метраж."
+            : "Минимальный заказ 50 пог. м.",
       );
       setSeparateEdgeMetersWarning("");
       return valid;
@@ -3456,7 +3464,7 @@
 
     const minimum = separateEdgeMinimumMeters();
     const valid = isDetailedPanelCalculation() || value >= minimum;
-    setSeparateEdgeMetersError(valid ? "" : `Минимальный заказ кромки — ${minimum} пог. м.`);
+    setSeparateEdgeMetersError(valid ? "" : `Минимальный заказ ${minimum} пог. м.`);
     setSeparateEdgeMetersWarning("");
     recalc();
     return valid;
@@ -4248,12 +4256,8 @@
       otherOption.disabled = readyShirtWithoutThickness || reverseMaterialRestricted();
       otherOption.hidden = isDetailedPanelCalculation() && otherOption.disabled;
       otherOption.textContent = readyShirtWithoutThickness
-        ? isDetailedPanelCalculation()
-          ? "Другой шпон — нужна подтверждённая толщина"
-          : "Другой материал — нужна подтверждённая толщина"
-        : isDetailedPanelCalculation()
-          ? "Другой шпон"
-          : "Другой материал";
+        ? "Другой шпон — нужна подтверждённая толщина"
+        : "Другой шпон";
     }
     const roughOption = form.veneerBModeSelect?.querySelector('option[value="rough"]');
     if (roughOption) {
@@ -4345,9 +4349,7 @@
     const layoutNeeded = faceReady && needsLayoutSelection();
     form.layoutField?.classList.toggle("is-hidden", !layoutNeeded);
     if (form.veneerBInputLabel)
-      form.veneerBInputLabel.textContent = isDetailedPanelCalculation()
-        ? "Другой шпон — обратная сторона"
-        : "Другой материал — обратная сторона";
+      form.veneerBInputLabel.textContent = "Другой шпон — обратная сторона";
     if (!layoutNeeded) {
       form.layoutTzFields.classList.add("is-hidden");
       form.mixMatchWarning.classList.add("is-hidden");
@@ -6469,7 +6471,7 @@
         row,
         key,
         Number.isFinite(max ?? fallbackMax)
-          ? `${label}: допустимо от ${manufacturingTypeForRow(row) === "exact" ? 20 : 1} до ${Math.floor(max ?? fallbackMax)} мм.`
+          ? `Укажите ${key === "length" ? "длину" : "ширину"} от ${manufacturingTypeForRow(row) === "exact" ? 20 : 1} до ${Math.floor(max ?? fallbackMax)} мм.`
           : `${label}: размер не помещается в подтверждённый формат основы.`,
       );
       return false;
@@ -6603,7 +6605,7 @@
       if (form.separateEdgeMetersSummary)
         form.separateEdgeMetersSummary.textContent = isDetailedPanelCalculation()
           ? "Минимум 50 пог. м одинаковой кромки проверяется по сумме позиций в спецификации заказа."
-          : "Минимальный заказ кромки 50 пог. м";
+          : "Минимальный заказ 50 пог. м.";
       setSeparateEdgeMetersWarning("");
       return;
     }
@@ -6617,7 +6619,7 @@
     const minimum = separateEdgeMinimumMeters();
     setSeparateEdgeMetersWarning(
       Number.isFinite(selected) && selected > 0 && selected < minimum
-        ? `Минимальный заказ кромки — ${minimum} пог. м.`
+        ? `Минимальный заказ ${minimum} пог. м.`
         : "",
     );
   }
@@ -7345,7 +7347,7 @@
                             const limit = technologicalSizeInvalidRows[0].technologicalSizeLimit;
                             return isDetailedPanelCalculation()
                               ? `Для выбранного типа изготовления при этой толщине ${technologicalLimitDescription(limit)}.`
-                              : `Для готовой детали в точный размер при этой толщине максимум ${limit?.maxLengthMm || "—"} × ${limit?.maxWidthMm || "—"} мм.`;
+                              : `Для этой толщины основы максимальный размер детали ${limit?.maxLengthMm || "—"} × ${limit?.maxWidthMm || "—"} мм. Уменьшите размер.`;
                           })()
                         : "",
     };
@@ -9978,12 +9980,12 @@
       const minMeters = separateEdgeMinimumMeters();
       if (!Number.isFinite(meters) || meters <= 0) {
         edge.valid = false;
-        edge.validationError = "Укажите требуемый метраж отдельной кромки.";
+        edge.validationError = "Укажите метраж.";
         warnings.push(edge.validationError);
         hasPartialPrice = true;
       } else if (!isDetailedPanelCalculation() && Number.isFinite(minMeters) && meters < minMeters) {
         edge.valid = false;
-        edge.validationError = `Минимальный заказ кромки — ${minMeters} пог. м.`;
+        edge.validationError = `Минимальный заказ ${minMeters} пог. м.`;
         warnings.push(edge.validationError);
         hasPartialPrice = true;
       }
@@ -10406,7 +10408,7 @@
             : !layoutDescriptionValid
               ? "Добавьте описание раскладки или приложите файл."
               : !diagonalValid
-                ? `Для раскладки „Диагональ 45°“ максимальный размер детали — ${diagonalSizeLimitText()} мм.`
+                ? `Для раскладки «Диагональ 45°» максимальный размер детали ${diagonalSizeLimitText()} мм. Уменьшите размер или выберите другую раскладку.`
                 : !mixMatchValid
                   ? mixMatchValidationError
                   : "",
@@ -12764,7 +12766,7 @@
           "calibrationSize",
           "габарит калибровки фанеры",
           form.calibrationSelect,
-          "Для калибровки фанеры хотя бы один размер должен быть не больше 1280 мм.",
+          "Фанеру можно откалибровать, если одна из сторон детали не больше 1280 мм. Уменьшите размер или отключите калибровку.",
         );
     }
     if (
@@ -12976,9 +12978,7 @@
           `${which}EdgeMaterial`,
           "наименование кромки",
           controls.materialInput,
-          isDetailedPanelCalculation()
-            ? "Выберите породу из списка."
-            : "Выберите или укажите шпон / наименование кромки.",
+          "Выберите породу из списка.",
           controls.materialError,
         );
       }
@@ -12988,7 +12988,7 @@
           `${which}EdgeThickness`,
           "толщину кромки",
           controls.thicknessSelect,
-          isDetailedPanelCalculation() ? "Выберите толщину из списка." : "Выберите толщину кромки.",
+          "Выберите толщину из списка.",
         );
       }
       if (
@@ -13005,7 +13005,7 @@
           `${which}EdgeWidth`,
           "ширину кромки",
           widthControl,
-          isDetailedPanelCalculation() && !widthControl?.value
+          (isDetailedPanelCalculation() || quickRollWidthIsManual(which)) && !widthControl?.value
             ? "Укажите ширину."
             : selection.validationError || "Выберите или укажите ширину кромки.",
         );
@@ -13018,7 +13018,7 @@
             "separateEdgeMeters",
             "метраж отдельной кромки",
             form.separateEdgeMetersInput,
-            isDetailedPanelCalculation() ? "Укажите метраж." : "Укажите требуемый метраж отдельной кромки.",
+            "Укажите метраж.",
             form.separateEdgeMetersError,
           );
         } else if (!isDetailedPanelCalculation() && Number.isFinite(minMeters) && meters < minMeters) {
@@ -13026,7 +13026,7 @@
             "separateEdgeMeters",
             "метраж отдельной кромки",
             form.separateEdgeMetersInput,
-            `Минимальный заказ кромки — ${minMeters} пог. м.`,
+            `Минимальный заказ ${minMeters} пог. м.`,
             form.separateEdgeMetersError,
           );
         }
@@ -15909,7 +15909,7 @@
           meters > 0 &&
           Number.isFinite(minMeters) &&
           meters < minMeters
-          ? `Минимальный заказ кромки — ${minMeters} пог. м.`
+          ? `Минимальный заказ ${minMeters} пог. м.`
           : "",
       );
       recalc();
