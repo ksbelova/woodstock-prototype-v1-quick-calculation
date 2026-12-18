@@ -2447,14 +2447,21 @@
       .replace(/\s+/g, " ");
   }
 
+  // Confirmed correspondence in the edge price list: European oak and
+  // stock "Дуб" refer to the same edge material. Do not infer others.
+  function edgeCatalogMaterialKey(value) {
+    const key = normalizeEdgeLookup(value);
+    return key === "дуб европейский" ? "дуб" : key;
+  }
+
   function findEdgeNameGroup(typeId, value) {
     if (!typeId || !String(value || "").trim()) return null;
-    const normalized = normalizeEdgeLookup(value);
+    const normalized = edgeCatalogMaterialKey(value);
     const groups = edgeNameGroups(typeId);
-    const exact = groups.find((item) => normalizeEdgeLookup(item.displayName) === normalized);
+    const exact = groups.find((item) => edgeCatalogMaterialKey(item.displayName) === normalized);
     if (exact) return exact;
     const aliases = groups.filter((item) =>
-      (item.aliases || []).some((name) => normalizeEdgeLookup(name) === normalized),
+      (item.aliases || []).some((name) => edgeCatalogMaterialKey(name) === normalized),
     );
     return aliases.length === 1 ? aliases[0] : null;
   }
@@ -2528,8 +2535,8 @@
     return item
       ? edgeCatalogItems(item.typeId).filter(
           (other) =>
-            normalizeEdgeLookup(other.veneerName || other.displayName) ===
-              normalizeEdgeLookup(item.veneerName || item.displayName) &&
+            edgeCatalogMaterialKey(other.veneerName || other.displayName) ===
+              edgeCatalogMaterialKey(item.veneerName || item.displayName) &&
             (edgeTypeById(item.typeId)?.thicknessMode === "none" ||
               Number(other.thicknessMm) === Number(item.thicknessMm)),
         )
@@ -2544,16 +2551,22 @@
     const grouped = new Map();
     edgeCatalogItems(typeId).forEach((item) => {
       const label = String(item?.displayName || item?.veneerName || item?.name || "").trim();
-      const key = normalizeEdgeLookup(label);
-      if (!key || grouped.has(key)) return;
-      grouped.set(key, {
-        id: `edge_name:${typeId}:${key}`,
-        displayName: label,
-        veneerName: item.veneerName || label,
-        stockProgram: !item.orderedProgram,
-        aliases: item.aliases || [],
-        typeId,
-      });
+      const key = edgeCatalogMaterialKey(label);
+      if (!key) return;
+      if (!grouped.has(key))
+        grouped.set(key, {
+          id: `edge_name:${typeId}:${key}`,
+          displayName: label,
+          veneerName: item.veneerName || label,
+          stockProgram: !item.orderedProgram,
+          aliases: [],
+          veneerIds: [],
+          typeId,
+        });
+      const group = grouped.get(key);
+      group.aliases = [...new Set([...group.aliases, label, ...(item.aliases || [])])];
+      group.veneerIds = [...new Set([...group.veneerIds, ...(item.veneerIds || [])])];
+      if (!item.orderedProgram) group.stockProgram = true;
     });
     return [...grouped.values()].sort((a, b) =>
       a.displayName.localeCompare(b.displayName, "ru", { sensitivity: "base" }),
@@ -2579,7 +2592,7 @@
       findEdgeNameGroup(typeId, controls.materialInput.value) ||
       groups.find(
         (item) =>
-          normalizeEdgeLookup(item.veneerName || item.displayName) ===
+          edgeCatalogMaterialKey(item.veneerName || item.displayName) ===
           edgeMaterialIdentity(controls.materialInput.value),
       ) ||
       null
@@ -2591,7 +2604,7 @@
     return (
       findEdgeNameGroup(typeId, name) ||
       edgeNameGroups(typeId).find(
-        (item) => normalizeEdgeLookup(item.veneerName || item.displayName) === edgeMaterialIdentity(name),
+        (item) => edgeCatalogMaterialKey(item.veneerName || item.displayName) === edgeMaterialIdentity(name),
       ) ||
       null
     );
@@ -2645,20 +2658,20 @@
   }
 
   function edgeMaterialIdentity(raw) {
-    const key = normalizeEdgeLookup(raw);
+    const key = edgeCatalogMaterialKey(raw);
     if (!key) return "";
     const items = edgeCatalogItems();
     const unavailable = data?.orderedEdgeUnavailable || [];
     const exact = items.find((item) =>
-      [item.displayName, item.veneerName, item.name].some((v) => normalizeEdgeLookup(v) === key),
+      [item.displayName, item.veneerName, item.name].some((v) => edgeCatalogMaterialKey(v) === key),
     );
-    if (exact) return normalizeEdgeLookup(exact.veneerName || exact.displayName);
-    if (unavailable.some((item) => normalizeEdgeLookup(item.material) === key)) return key;
+    if (exact) return edgeCatalogMaterialKey(exact.veneerName || exact.displayName);
+    if (unavailable.some((item) => edgeCatalogMaterialKey(item.material) === key)) return key;
     const aliases = [
       ...new Set(
         items
-          .filter((item) => (item.aliases || []).some((v) => normalizeEdgeLookup(v) === key))
-          .map((item) => normalizeEdgeLookup(item.veneerName || item.displayName)),
+          .filter((item) => (item.aliases || []).some((v) => edgeCatalogMaterialKey(v) === key))
+          .map((item) => edgeCatalogMaterialKey(item.veneerName || item.displayName)),
       ),
     ];
     return aliases.length === 1 ? aliases[0] : key;
@@ -2679,10 +2692,10 @@
     if (!base.length) return [];
     const key = edgeMaterialIdentity(raw);
     const items = edgeCatalogItems().filter(
-      (item) => normalizeEdgeLookup(item.veneerName || item.displayName) === key,
+      (item) => edgeCatalogMaterialKey(item.veneerName || item.displayName) === key,
     );
     const unavailable = (data?.orderedEdgeUnavailable || []).filter(
-      (item) => normalizeEdgeLookup(item.material) === key,
+      (item) => edgeCatalogMaterialKey(item.material) === key,
     );
     return base.filter((thickness) => {
       const id = edgeTypeIdForThickness(typeId, thickness, which);
@@ -2767,7 +2780,7 @@
     if (!type || !group) return null;
     const candidates = edgeCatalogItems(type.id).filter(
       (item) =>
-        normalizeEdgeLookup(item.veneerName || item.displayName) === normalizeEdgeLookup(group.displayName),
+        edgeCatalogMaterialKey(item.veneerName || item.displayName) === edgeCatalogMaterialKey(group.displayName),
     );
     const boundId = controls.materialInput?.dataset?.catalogItemId || "";
     const bound = boundId ? candidates.find((item) => item.id === boundId) : null;
