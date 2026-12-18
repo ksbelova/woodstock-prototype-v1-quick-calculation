@@ -14712,6 +14712,8 @@
       name: explicitVeneerPositionRequired(item)
         ? veneerPricePositionName(item)
         : item.displayName || item.name || veneerDisplayName(item),
+      displayName: veneerDisplayName(item),
+      pricePositionName: explicitVeneerPositionRequired(item) ? veneerPricePositionName(item) : "",
       thicknessMm: Number.isFinite(thicknessMm) ? thicknessMm : null,
       thicknessSource: thicknessSourceForItem(item) || null,
       totalVeneeredSides,
