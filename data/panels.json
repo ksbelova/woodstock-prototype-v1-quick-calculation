@@ -312,7 +312,6 @@
       18,
       19,
       22,
-      24,
       25,
       "16+16",
       "16+3+16",
@@ -11558,30 +11557,6 @@
       "sides": 2,
       "ratePerM2": 5904.27,
       "baseRatePerM2": 3859
-    },
-    {
-      "baseId": "mdf",
-      "baseLabel": "МДФ",
-      "thickness": "24",
-      "sides": 1,
-      "baseRatePerM2": 2823.975,
-      "ratePerM2": 4320.68175,
-      "source": "РАСЧЕТ_НЕСТАНДАРТНЫХ_ПАНЕЛЕЙ_от_07_11_2025.xlsx",
-      "sourceSheet": "ПЛОЩАДЬ ПАНЕЛЕЙ",
-      "sourceCells": "AC23",
-      "sourceNote": "Базовая ставка 07.11.2025 × действующий коэффициент нестандарта 1,53"
-    },
-    {
-      "baseId": "mdf",
-      "baseLabel": "МДФ",
-      "thickness": "24",
-      "sides": 2,
-      "baseRatePerM2": 3120.975,
-      "ratePerM2": 4775.09175,
-      "source": "РАСЧЕТ_НЕСТАНДАРТНЫХ_ПАНЕЛЕЙ_от_07_11_2025.xlsx",
-      "sourceSheet": "ПЛОЩАДЬ ПАНЕЛЕЙ",
-      "sourceCells": "AC24",
-      "sourceNote": "Базовая ставка 07.11.2025 × действующий коэффициент нестандарта 1,53"
     }
   ],
   "cuttingRates": [
@@ -11729,10 +11704,6 @@
     },
     {
       "thicknessMm": 22,
-      "ratePerRunningM": 80
-    },
-    {
-      "thicknessMm": 24,
       "ratePerRunningM": 80
     },
     {
@@ -12044,11 +12015,6 @@
     },
     {
       "thicknessMm": 22,
-      "thinRatePerRunningM": 210,
-      "thickRatePerRunningM": 270
-    },
-    {
-      "thicknessMm": 24,
       "thinRatePerRunningM": 210,
       "thickRatePerRunningM": 270
     },
@@ -47116,7 +47082,6 @@
       "18": "automatic",
       "19": "production",
       "22": "automatic",
-      "24": "production",
       "25": "automatic",
       "51": "production",
       "52": "production",
@@ -47196,13 +47161,7 @@
     }
   },
   "baseThicknessScenarioPriceModes": {
-    "mdf": {
-      "24": {
-        "standard": "production",
-        "exact": "automatic",
-        "allowance20": "production"
-      }
-    }
+    "mdf": {}
   },
   "orderedEdgeCatalog": [
     {
