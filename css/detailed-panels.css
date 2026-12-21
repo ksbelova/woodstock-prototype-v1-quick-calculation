@@ -78,7 +78,7 @@
 .detailed-panels-page :is(#veneerASuggestions, #veneerBSuggestions) .autocomplete-option {
   padding: 10px 12px;
 }
-.detailed-panels-page .woodstock-select-option-description {
+.detailed-panels-page :is(.veneer-suggestion-price, .woodstock-select-option-description) {
   display: block;
   margin-top: 2px;
   color: var(--muted);

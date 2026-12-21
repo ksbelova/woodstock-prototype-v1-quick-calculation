@@ -2390,6 +2390,25 @@
     if (error) error.textContent = message;
   }
 
+  function detailedVeneerSuggestionPrice(item, which) {
+    if (isReadyShirt(item)) return "";
+    const allowedFaceThicknesses = which === "A" ? veneerThicknessOptionsForSelection(item) : [];
+    const variants =
+      which === "B"
+        ? veneerVariantsAtThickness(item)
+        : veneerVariants(item).filter((v) =>
+            allowedFaceThicknesses.includes(itemThickness(v)),
+          );
+    const values = variants.map((v) => veneerPricePerM2(v, v.prices?.retail));
+    const prices = [...new Set(values.filter(Number.isFinite))].sort((a, b) => a - b);
+    if (!prices.length) return "Цена по запросу";
+    return (
+      (prices.length === 1 ? money(prices[0]) : money(prices[0]).replace(/\s*₽$/, "") + " – " + money(prices.at(-1))) +
+      "/м²" +
+      (values.some((v) => !Number.isFinite(v)) ? " (есть позиции по запросу)" : "")
+    );
+  }
+
   function setupAutocomplete({
     input,
     menu,
@@ -2407,10 +2426,14 @@
       const items = getItems().filter((x) => !q || normalizeVeneerLookup(veneerSpeciesDisplayName(x)).includes(q));
       menu.innerHTML = items.length
         ? items
-            .map(
-              (item) =>
-                `<button class="autocomplete-option" type="button" data-id="${esc(item.id)}" role="option">${esc(veneerSpeciesDisplayName(item))}</button>`,
-            )
+            .map((item) => {
+              const name = esc(veneerSpeciesDisplayName(item));
+              const price = isDetailedPanelCalculation()
+                ? detailedVeneerSuggestionPrice(item, validationKey === "veneerB" ? "B" : "A")
+                : "";
+              const label = price ? `<span>${name}</span><span class="veneer-suggestion-price">${esc(price)}</span>` : name;
+              return `<button class="autocomplete-option" type="button" data-id="${esc(item.id)}" role="option">${label}</button>`;
+            })
             .join("")
         : '<div class="autocomplete-empty">Ничего не найдено</div>';
       menu.classList.remove("is-hidden");
