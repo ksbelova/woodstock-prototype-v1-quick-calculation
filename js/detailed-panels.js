@@ -1503,6 +1503,28 @@
     return dims ? `${name} — ${dims.lengthMm} × ${dims.widthMm} мм` : name;
   }
 
+  // Explicit catalogue grouping for detailed panels. Keep the actual price-item
+  // record (including supplier name, thickness, pattern and ID) unchanged.
+  const AMERICAN_WALNUT_GROUPS = new Set([
+    "ОРЕХ АМЕРИКАНСКИЙ",
+    "ОРЕХ АМЕРИКАНСКИЙ 3D",
+    "ОРЕХ АМЕРИКАНСКИЙ CAPPUCCINO",
+    "ОРЕХ АМЕРИКАНСКИЙ FRISSE",
+    "ОРЕХ АМЕРИКАНСКИЙ LOFT",
+  ]);
+
+  function isDetailedAmericanWalnut(item) {
+    return (
+      isDetailedPanelCalculation() &&
+      item?.type === "natural" &&
+      AMERICAN_WALNUT_GROUPS.has(String(item.group || "").trim().toLocaleUpperCase("ru-RU"))
+    );
+  }
+
+  function veneerSpeciesDisplayName(item) {
+    return isDetailedAmericanWalnut(item) ? "Орех Американский" : veneerDisplayName(item);
+  }
+
   function materialTypeOf(item) {
     return isReadyShirt(item) ? "ready_shirt" : item?.type || "";
   }
@@ -1510,7 +1532,7 @@
   function veneerGroupKey(item) {
     if (isReadyShirt(item))
       return `ready_shirt::${item?.id || veneerDisplayName(item).toLocaleLowerCase("ru")}`;
-    return `${item?.type || ""}::${veneerDisplayName(item).toLocaleLowerCase("ru")}`;
+    return `${item?.type || ""}::${veneerSpeciesDisplayName(item).toLocaleLowerCase("ru")}`;
   }
 
   function veneerVariants(item) {
@@ -1549,31 +1571,30 @@
     if (!select) return;
     const active = explicitVeneerPositionRequired(group);
     const previous = preserve ? select.value : "";
-    const cut = (which === "A" ? form.veneerCutSelect : form.veneerBCutSelect).value;
-    const variants = active
-      ? veneerVariantsAtThickness(group).filter(
-          (item) =>
-            !["radial", "tangential"].includes(cut) || confirmedPatternTypesForItem(item).includes(cut),
-        )
-      : [];
+    const variants = active ? veneerVariantsAtThickness(group) : [];
     const choiceRequired = active && variants.length > 1;
     select.closest(".field").classList.toggle("is-hidden", !choiceRequired);
     select.required = choiceRequired;
     select.replaceChildren(new Option("Выберите позицию прайса (сорт)", ""));
-    variants.forEach((item) =>
-      select.add(
-        new Option(
-          `${veneerPricePositionName(item)} — ${Number.isFinite(veneerPricePerM2(item, item.prices?.retail)) ? money(veneerPricePerM2(item, item.prices.retail)) + "/м²" : "цена по запросу"}`,
-          item.id,
-        ),
-      ),
-    );
+    variants.forEach((item) => {
+      const option = new Option(veneerPricePositionName(item), item.id);
+      const price = veneerPricePerM2(item, item.prices?.retail);
+      option.dataset.optionDescription = Number.isFinite(price) ? money(price) + "/м²" : "Цена по запросу";
+      select.add(option);
+    });
     select.value =
       variants.length === 1 ? variants[0].id : variants.some((item) => item.id === previous) ? previous : "";
     const selected = variants.find((item) => item.id === select.value) || null;
     if (active) {
       if (which === "A") selectedVeneerA = selected;
       else selectedVeneerB = selected;
+    }
+    if (active) {
+      select.title = selected ? veneerPricePositionName(selected) : "";
+      detailedNote(select, `veneer${which}SelectedPriceNote`, selected ? select.selectedOptions[0].dataset.optionDescription : "");
+    } else {
+      select.removeAttribute("title");
+      detailedNote(select, `veneer${which}SelectedPriceNote`, "");
     }
     if (select.value) {
       select.closest(".field").classList.remove("field--invalid");
@@ -1583,7 +1604,8 @@
   }
 
   function onVeneerPricePositionChanged(which) {
-    syncVeneerPricePosition(which);
+    if (which === "A") syncVeneerCutUI();
+    else syncVeneerBCutUI();
     clearPriceOverrides(`veneer:${which}:`);
     veneerConditionChoices[which] = "";
     if (which === "A") {
@@ -1666,7 +1688,29 @@
     return new Set(prices).size > 1;
   }
 
+  function syncDetailedVeneerPattern(which, preserve) {
+    const front = which === "A";
+    const field = front ? form.veneerCutField : form.veneerBCutField;
+    const select = front ? form.veneerCutSelect : form.veneerBCutSelect;
+    const group = front ? selectedVeneerAGroup : selectedVeneerBGroup;
+    const previous = preserve ? select.value : "";
+
+    syncVeneerPricePosition(which, preserve);
+    const item = front ? selectedVeneerA : selectedVeneerB;
+    const layout = front ? effectiveLayoutId() : effectiveLayoutBId();
+    const applies = Boolean(group && item && ["natural", "design"].includes(item.type) && !isReadyShirt(item));
+    const mixMatch = applies && layout === "mixmatch";
+    const cuts = mixMatch ? ["mixed"] : applies ? confirmedPatternTypesForItem(item) : [];
+
+    select.replaceChildren(new Option("Выберите тип рисунка", ""));
+    cuts.forEach((cutId) => select.add(new Option(veneerCutLabel(cutId), cutId)));
+    select.value = cuts.length === 1 ? cuts[0] : cuts.includes(previous) ? previous : "";
+    field.classList.toggle("is-hidden", !cuts.length || mixMatch);
+    clearPatternTypeError(which);
+  }
+
   function syncVeneerCutUI(preserve = true) {
+    if (isDetailedPanelCalculation()) return syncDetailedVeneerPattern("A", preserve);
     const group = selectedVeneerAGroup;
     const applies = ["natural", "design"].includes(group?.type);
     const variants = group ? veneerVariantsAtThickness(group) : [];
@@ -1704,9 +1748,10 @@
   }
 
   function onVeneerCutChanged() {
-    const variants = veneerVariantsAtThickness(selectedVeneerAGroup);
-    selectedVeneerA = bestVeneerVariantForCut(variants, form.veneerCutSelect.value);
-    syncVeneerPricePosition("A");
+    if (!isDetailedPanelCalculation()) {
+      const variants = veneerVariantsAtThickness(selectedVeneerAGroup);
+      selectedVeneerA = bestVeneerVariantForCut(variants, form.veneerCutSelect.value);
+    }
     clearPatternTypeError("A");
     updateVeneerBModeLabel();
     syncEdgeVeneerDefaults();
@@ -2174,6 +2219,7 @@
   }
 
   function syncVeneerBCutUI(preserve = true) {
+    if (isDetailedPanelCalculation()) return syncDetailedVeneerPattern("B", preserve);
     const group = selectedVeneerBGroup;
     const applies = ["natural", "design"].includes(group?.type);
     const variants = group ? veneerVariantsAtThickness(group, selectedVeneerThickness()) : [];
@@ -2219,9 +2265,10 @@
   }
 
   function onVeneerBCutChanged() {
-    const variants = veneerVariantsAtThickness(selectedVeneerBGroup, selectedVeneerThickness());
-    selectedVeneerB = bestVeneerVariantForCut(variants, form.veneerBCutSelect.value);
-    syncVeneerPricePosition("B");
+    if (!isDetailedPanelCalculation()) {
+      const variants = veneerVariantsAtThickness(selectedVeneerBGroup, selectedVeneerThickness());
+      selectedVeneerB = bestVeneerVariantForCut(variants, form.veneerBCutSelect.value);
+    }
     clearPatternTypeError("B");
     veneerBPriceAuto = true;
     veneerConditionChoices.B = "";
@@ -2320,7 +2367,7 @@
       const typeDiff =
         (VENEER_TYPE_ORDER[materialTypeOf(a)] ?? 99) - (VENEER_TYPE_ORDER[materialTypeOf(b)] ?? 99);
       if (typeDiff) return typeDiff;
-      return veneerDisplayName(a).localeCompare(veneerDisplayName(b), "ru", { sensitivity: "base" });
+      return veneerSpeciesDisplayName(a).localeCompare(veneerSpeciesDisplayName(b), "ru", { sensitivity: "base" });
     });
   }
 
@@ -2333,7 +2380,7 @@
   function exactVeneerMatch(items, value) {
     const normalized = normalizeVeneerLookup(value);
     if (!normalized) return null;
-    return items.find((item) => normalizeVeneerLookup(veneerDisplayName(item)) === normalized) || null;
+    return items.find((item) => normalizeVeneerLookup(veneerSpeciesDisplayName(item)) === normalized) || null;
   }
 
   function setAutocompleteError(input, error, message = "") {
@@ -2343,26 +2390,6 @@
     if (error) error.textContent = message;
   }
 
-  function detailedVeneerSuggestion(item, which) {
-    const name = veneerDisplayName(item);
-    if (!isDetailedPanelCalculation() || isReadyShirt(item)) return name;
-    const variants =
-      which === "B"
-        ? veneerVariantsAtThickness(item)
-        : veneerVariants(item).filter((v) =>
-            veneerThicknessOptionsForSelection(item).includes(itemThickness(v)),
-          );
-    const values = variants.map((v) => veneerPricePerM2(v, v.prices?.retail));
-    const prices = [...new Set(values.filter(Number.isFinite))].sort((a, b) => a - b);
-    if (!prices.length) return name + " — цена по запросу";
-    return (
-      name +
-      " — " +
-      (prices.length === 1 ? money(prices[0]) : money(prices[0]) + " – " + money(prices.at(-1))) +
-      "/м²" +
-      (values.some((v) => !Number.isFinite(v)) ? " (есть позиции по запросу)" : "")
-    );
-  }
   function setupAutocomplete({
     input,
     menu,
@@ -2377,12 +2404,12 @@
   }) {
     const render = () => {
       const q = normalizeVeneerLookup(input.value);
-      const items = getItems().filter((x) => !q || normalizeVeneerLookup(veneerDisplayName(x)).includes(q));
+      const items = getItems().filter((x) => !q || normalizeVeneerLookup(veneerSpeciesDisplayName(x)).includes(q));
       menu.innerHTML = items.length
         ? items
             .map(
               (item) =>
-                `<button class="autocomplete-option" type="button" data-id="${esc(item.id)}" role="option">${esc(detailedVeneerSuggestion(item, validationKey === "veneerB" ? "B" : "A"))}</button>`,
+                `<button class="autocomplete-option" type="button" data-id="${esc(item.id)}" role="option">${esc(veneerSpeciesDisplayName(item))}</button>`,
             )
             .join("")
         : '<div class="autocomplete-empty">Ничего не найдено</div>';
@@ -2395,9 +2422,9 @@
       const exact = exactVeneerMatch(items, input.value);
       if (!exact) return false;
       const selected = getSelected ? getSelected() : null;
-      const selectedName = normalizeVeneerLookup(veneerDisplayName(selected));
-      const exactName = normalizeVeneerLookup(veneerDisplayName(exact));
-      input.value = veneerDisplayName(exact);
+      const selectedName = normalizeVeneerLookup(veneerSpeciesDisplayName(selected));
+      const exactName = normalizeVeneerLookup(veneerSpeciesDisplayName(exact));
+      input.value = veneerSpeciesDisplayName(exact);
       clear.classList.remove("is-hidden");
       setAutocompleteError(input, error, "");
       if (!selected || selectedName !== exactName) onSelect(exact);
@@ -2433,7 +2460,7 @@
       if (!button) return;
       const item = getItems().find((x) => x.id === button.dataset.id);
       if (!item) return;
-      input.value = veneerDisplayName(item);
+      input.value = veneerSpeciesDisplayName(item);
       clear.classList.remove("is-hidden");
       menu.classList.add("is-hidden");
       input.setAttribute("aria-expanded", "false");
@@ -11262,7 +11289,7 @@
     const faceName = veneerA
       ? isReadyShirt(veneerA)
         ? veneerA.displayName
-        : veneerDisplayName(veneerA)
+        : veneerSpeciesDisplayName(veneerA)
       : "—";
     const face = [
       r("Порода", faceName),
@@ -11291,7 +11318,7 @@
         : sideBSelectedMaterial
           ? isReadyShirt(sideBSelectedMaterial)
             ? sideBSelectedMaterial.displayName
-            : veneerDisplayName(sideBSelectedMaterial)
+            : veneerSpeciesDisplayName(sideBSelectedMaterial)
           : sideBMode;
     const back = [r("Порода / материал", backName)];
     if (sideBSelectedMaterial) {
@@ -11456,7 +11483,7 @@
       characteristics.push(
         specRow(
           "Лицевая сторона",
-          isReadyShirt(veneerA) ? veneerA?.displayName || "—" : veneerDisplayName(veneerA),
+          isReadyShirt(veneerA) ? veneerA?.displayName || "—" : veneerSpeciesDisplayName(veneerA),
         ),
       );
       if (explicitVeneerPositionRequired(veneerA) && selectedVeneerA)
@@ -11483,7 +11510,7 @@
           : sideBSelectedMaterial
             ? isReadyShirt(sideBSelectedMaterial)
               ? sideBSelectedMaterial.displayName || "—"
-              : veneerDisplayName(sideBSelectedMaterial)
+              : veneerSpeciesDisplayName(sideBSelectedMaterial)
             : sideBMode;
       characteristics.push(specRow("Обратная сторона", backName));
       if (sides === 2) {
@@ -11519,7 +11546,7 @@
             ),
           );
       } else {
-        characteristics.push(specRow("Лицевая сторона", veneerDisplayName(veneerA)));
+        characteristics.push(specRow("Лицевая сторона", veneerSpeciesDisplayName(veneerA)));
         if (veneerA?.typeName)
           characteristics.push(specRow("Тип шпона лицевой стороны", veneerA.typeName, 1));
         if (Number.isFinite(veneerThickness))
@@ -11545,7 +11572,7 @@
               "Порода на обратной стороне",
               isReadyShirt(sideBSelectedMaterial)
                 ? sideBSelectedMaterial.displayName || "—"
-                : veneerDisplayName(sideBSelectedMaterial),
+                : veneerSpeciesDisplayName(sideBSelectedMaterial),
               1,
             ),
           );
@@ -14762,7 +14789,7 @@
       name: explicitVeneerPositionRequired(item)
         ? veneerPricePositionName(item)
         : item.displayName || item.name || veneerDisplayName(item),
-      displayName: veneerDisplayName(item),
+      displayName: veneerSpeciesDisplayName(item),
       pricePositionName: explicitVeneerPositionRequired(item) ? veneerPricePositionName(item) : "",
       thicknessMm: Number.isFinite(thicknessMm) ? thicknessMm : null,
       thicknessSource: thicknessSourceForItem(item) || null,
@@ -15081,7 +15108,7 @@
         ? ""
         : isDetailedPanelCalculation()
           ? veneerPricePositionName(selectedVeneerA)
-          : veneerDisplayName(selectedVeneerA || selectedVeneerAGroup),
+          : veneerSpeciesDisplayName(selectedVeneerA || selectedVeneerAGroup),
       veneerThickness: readyShirtSelected ? null : selectedVeneerThickness(),
       veneerAPriceLevel: readyShirtSelected
         ? ""
@@ -15093,10 +15120,10 @@
           : sideBSelectionModeForSave === "same"
             ? backsideCategoryBRequired(selectedVeneerA)
               ? "Категория B той же породы (автоматически)"
-              : veneerDisplayName(selectedVeneerA || selectedVeneerAGroup)
+              : veneerSpeciesDisplayName(selectedVeneerA || selectedVeneerAGroup)
             : sideBSelectionModeForSave === "rough"
               ? "Черновой шпон"
-              : veneerDisplayName(selectedVeneerB || selectedVeneerBGroup),
+              : veneerSpeciesDisplayName(selectedVeneerB || selectedVeneerBGroup),
       veneerBPriceLevel: lastCalculation.veneerPricings.find((x) => x.which === "B")?.levelName || "",
       layout: needsLayoutSelection() ? selectedLayout()?.name || "" : "",
       layoutId: needsLayoutSelection() ? form.layoutSelect.value || "" : "",
@@ -16221,7 +16248,7 @@
         getSelected: () => selectedVeneerAGroup,
         onSelect: onVeneerASelected,
         onInput: (value) => {
-          if (selectedVeneerAGroup && value.trim() !== veneerDisplayName(selectedVeneerAGroup)) {
+          if (selectedVeneerAGroup && value.trim() !== veneerSpeciesDisplayName(selectedVeneerAGroup)) {
             resetVeneerASelection({ clearInput: false });
             renderStandardSizes();
             recalc();
@@ -16243,7 +16270,7 @@
         getSelected: () => selectedVeneerBGroup,
         onSelect: onVeneerBSelected,
         onInput: (value) => {
-          if (selectedVeneerBGroup && value.trim() !== veneerDisplayName(selectedVeneerBGroup)) {
+          if (selectedVeneerBGroup && value.trim() !== veneerSpeciesDisplayName(selectedVeneerBGroup)) {
             selectedVeneerBGroup = null;
             selectedVeneerB = null;
             veneerBPriceAuto = true;
@@ -16368,16 +16395,23 @@
       ["A", "B"].forEach((which) => {
         if (!savedForm.querySelector(`#veneer${which}PricePositionField`)) {
           const field = el(`veneer${which}PricePositionField`).cloneNode(true);
-          field.querySelector("select").replaceChildren(new Option("Выберите позицию прайса (сорт)", ""));
+          const select = field.querySelector("select");
+          select.replaceChildren(new Option("Выберите позицию прайса (сорт)", ""));
+          const legacyPosition = state[`selectedVeneer${which}`];
+          const preserveLegacyPosition =
+            isDetailedAmericanWalnut(legacyPosition) && Boolean(legacyPosition.id);
+          if (preserveLegacyPosition)
+            select.add(new Option(veneerPricePositionName(legacyPosition), legacyPosition.id, true, true));
           const anchor = savedForm.querySelector(
             which === "A" ? "#veneerThicknessField" : "#veneerBSearchField",
           );
           anchor.after(field);
           state = {
             ...state,
-            [`selectedVeneer${which}`]: isReadyShirt(state[`selectedVeneer${which}Group`])
-              ? state[`selectedVeneer${which}`]
-              : null,
+            [`selectedVeneer${which}`]:
+              preserveLegacyPosition || isReadyShirt(state[`selectedVeneer${which}Group`])
+                ? legacyPosition
+                : null,
           };
         }
       });
@@ -16419,6 +16453,12 @@
     selectedVeneerA = state.selectedVeneerA;
     selectedVeneerBGroup = state.selectedVeneerBGroup;
     selectedVeneerB = state.selectedVeneerB;
+    if (isDetailedPanelCalculation()) {
+      if (selectedVeneerAGroup)
+        form.veneerAInput.value = veneerSpeciesDisplayName(selectedVeneerAGroup);
+      if (selectedVeneerBGroup)
+        form.veneerBInput.value = veneerSpeciesDisplayName(selectedVeneerBGroup);
+    }
     attachedEdgeMaterialAuto = state.attachedEdgeMaterialAuto;
     separateEdgeMaterialAuto = state.separateEdgeMaterialAuto;
     Object.assign(edgeWidthAutomatic, state.edgeWidthAutomatic);
@@ -16467,8 +16507,10 @@
     });
     applyVeneerThicknessRules();
     arrangeDetailedSideFields();
-    syncVeneerPricePosition("A");
-    syncVeneerPricePosition("B");
+    if (isDetailedPanelCalculation()) {
+      syncVeneerCutUI();
+      syncVeneerBCutUI();
+    }
     Array.from(form.finishSidesSelect.options).forEach((option) => {
       option.textContent = finishSidesLabel(option.value);
     });
@@ -16587,7 +16629,7 @@
     const face = findMaterial("A", record.veneerA);
     if (face) {
       set(form.veneerTypeSelect, face.type);
-      form.veneerAInput.value = veneerDisplayName(face);
+      form.veneerAInput.value = veneerSpeciesDisplayName(face);
       onVeneerASelected(face);
     } else if (record.materialSides?.A?.veneerType)
       set(form.veneerTypeSelect, record.materialSides.A.veneerType);
@@ -16607,7 +16649,7 @@
       if (mode === "other") {
         const back = findMaterial("B", record.sideB);
         if (back) {
-          form.veneerBInput.value = veneerDisplayName(back);
+          form.veneerBInput.value = veneerSpeciesDisplayName(back);
           onVeneerBSelected(back);
         }
       }
@@ -16626,6 +16668,10 @@
     set(form.layoutBSelect, record.layoutBId);
     set(el("veneerAPricePositionSelect"), record.materialSides?.A?.id);
     set(el("veneerBPricePositionSelect"), record.materialSides?.B?.id);
+    if (isDetailedPanelCalculation()) {
+      set(form.veneerCutSelect, cut(record.veneerCut));
+      set(form.veneerBCutSelect, cut(record.veneerBCut));
+    }
     set(form.layoutTzComment, record.layoutTzComment || "", "input");
     files(form.layoutTzFiles, record.layoutTzFiles);
     set(form.sandingSelect, record.sanding ? "yes" : "no");

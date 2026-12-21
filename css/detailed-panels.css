@@ -75,6 +75,20 @@
 .detailed-panels-page .form-block:has(#veneerTypeSelect) > .field-grid:not(.is-hidden) {
   display: contents;
 }
+.detailed-panels-page :is(#veneerASuggestions, #veneerBSuggestions) .autocomplete-option {
+  padding: 10px 12px;
+}
+.detailed-panels-page .woodstock-select-option-description {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.875em;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.detailed-panels-page :is(#veneerAPricePositionSelect, #veneerBPricePositionSelect) {
+  text-overflow: ellipsis;
+}
 .detailed-panels-page #veneerTypeField {
   order: 1;
   grid-column: 1;
@@ -324,12 +338,8 @@ body.detailed-panels-page:not(.quick-panels-page) .plate-page .field-grid--size-
 .detailed-panels-page #separateEdgeFields .field {
   margin: 0;
 }
-.detailed-panels-page #finishParameterFields > .field-grid:not(.is-hidden),
-.detailed-panels-page #finishParameterFields > .conditional-block:not(.is-hidden) {
-  margin-bottom: 16px;
-}
-.detailed-panels-page #finishParameterFields > :last-child:not(.is-hidden) {
-  margin-bottom: 0;
+.detailed-panels-page #finishParameterFields {
+  gap: 14px;
 }
 .detailed-panels-page #enamelParameterFields > * {
   grid-column: 1 / -1;
@@ -337,6 +347,18 @@ body.detailed-panels-page:not(.quick-panels-page) .plate-page .field-grid--size-
 .detailed-panels-page #enamelColorFields > .field,
 .detailed-panels-page #enamelColorNote {
   margin: 0;
+}
+.detailed-panels-page #enamelColorFields:has(> #enamelBackColorField.is-hidden) > #enamelColorField,
+.detailed-panels-page #enamelColorNote {
+  grid-column: 1 / -1;
+}
+.detailed-panels-page #enamelColorNote {
+  max-width: none;
+}
+@media (min-width: 761px) {
+  .detailed-panels-page #enamelColorFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (min-width: 651px) {
   .detailed-panels-page .field-grid--size-row {

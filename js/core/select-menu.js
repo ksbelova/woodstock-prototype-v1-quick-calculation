@@ -84,6 +84,13 @@
       node.setAttribute("aria-selected", String(selected));
       const label = document.createElement("span");
       label.textContent = optionText(option);
+      const description = option.dataset.optionDescription;
+      if (description) {
+        const detail = document.createElement("span");
+        detail.className = "woodstock-select-option-description";
+        detail.textContent = description;
+        label.append(detail);
+      }
       const mark = document.createElement("span");
       mark.className = "woodstock-select-mark";
       mark.setAttribute("aria-hidden", "true");
