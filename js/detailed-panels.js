@@ -1076,7 +1076,13 @@
       lacquerProcess,
       enamelVariant,
       ...(isDetailedPanelCalculation()
-        ? { enamelColor: enamel ? String(source.enamelColor || "").trim() : "" }
+        ? {
+            enamelColor: enamel ? String(source.enamelColor || "").trim() : "",
+            enamelBackColor:
+              enamel && finishSideCount(sides) === 2
+                ? String(source.enamelBackColor ?? source.enamelColor ?? "").trim()
+                : "",
+          }
         : {}),
       sides,
       isolator: lacquer && source.isolator === "yes" ? "yes" : "no",
@@ -1104,6 +1110,15 @@
       issues.push({ field: "enamel", message: "Выберите схему покрытия." });
     }
     return { valid: issues.length === 0, issues, config: normalized };
+  }
+
+  function enamelColorRows(config) {
+    return finishSideCount(config.sides) === 2
+      ? [
+          ["Цвет эмали лицевой стороны", config.enamelColor],
+          ["Цвет эмали обратной стороны", config.enamelBackColor],
+        ]
+      : [["Цвет эмали", config.enamelColor]];
   }
 
   function finishSummary(config) {
@@ -1135,8 +1150,11 @@
     }
     if (normalized.finishId === "enamel" && normalized.enamelVariant)
       parts.push(enamelVariantLabel(normalized.enamelVariant));
-    if (normalized.finishId === "enamel" && normalized.enamelColor)
-      parts.push("Цвет эмали: " + normalized.enamelColor);
+    if (normalized.finishId === "enamel" && isDetailedPanelCalculation()) {
+      enamelColorRows(normalized).forEach(([label, color]) => {
+        if (color) parts.push(`${label}: ${color}`);
+      });
+    }
     return parts.join(" · ");
   }
 
@@ -1168,7 +1186,12 @@
       lacquerGloss: form.lacquerGlossSelect.value || "",
       lacquerProcess: form.lacquerProcessSelect?.value || "",
       enamelVariant: form.enamelVariantSelect.value || "",
-      ...(isDetailedPanelCalculation() ? { enamelColor: el("enamelColorInput")?.value || "" } : {}),
+      ...(isDetailedPanelCalculation()
+        ? {
+            enamelColor: el("enamelColorInput")?.value || "",
+            enamelBackColor: el("enamelBackColorInput")?.value || "",
+          }
+        : {}),
       sides: form.finishSidesSelect.value || "",
       isolator: form.isolatorSelect.value || "no",
     });
@@ -1743,15 +1766,12 @@
         "Если в заказе есть изделия с разной основой или шпоном, добавьте сначала одну позицию в спецификацию, а следующую рассчитайте отдельно. Для перехода рисунка каждую деталь добавьте отдельной позицией.";
     for (const option of form.clientConditionSelect.options)
       option.textContent = detailedClientConditionLabel(option.value);
-    if (!el("enamelColorInput"))
-      form.enamelParameterFields.insertAdjacentHTML(
-        "beforeend",
-        '<label class="field" id="enamelColorField"><span class="field__label">Цвет эмали</span><input id="enamelColorInput" type="text" /></label>',
-      );
-    const color = el("enamelColorInput");
-    if (color && !detailedFieldBindings.has(color)) {
-      detailedFieldBindings.add(color);
-      color.addEventListener("input", recalc);
+    for (const id of ["enamelColorInput", "enamelBackColorInput"]) {
+      const color = el(id);
+      if (color && !detailedFieldBindings.has(color)) {
+        detailedFieldBindings.add(color);
+        color.addEventListener("input", recalc);
+      }
     }
     const fileInput = form.filesInput;
     if (fileInput && !fileInput.closest(".file-target")) {
@@ -1971,7 +1991,13 @@
           ? `Шпон укладывают под углом 45°. Подходит для деталей до ${diagonalSizeLimitText()} мм.`
           : "",
       );
-    el("enamelColorField")?.classList.toggle("is-hidden", form.finishSelect.value !== "enamel");
+    const enamel = form.finishSelect.value === "enamel";
+    const twoSides = enamel && finishSideCount(form.finishSidesSelect.value) === 2;
+    const frontLabel = el("enamelColorField")?.querySelector(".field__label");
+    const text = twoSides ? "Цвет эмали лицевой стороны" : "Цвет эмали";
+    if (frontLabel && frontLabel.textContent !== text) frontLabel.textContent = text;
+    el("enamelColorFields")?.classList.toggle("is-hidden", !enamel);
+    el("enamelBackColorField")?.classList.toggle("is-hidden", !twoSides);
   }
 
   function arrangeDetailedSideFields() {
@@ -5359,13 +5385,18 @@
       holder.append(file);
       if (next?.classList.contains("field__note")) holder.append(next);
     }
-    if (!savedForm.querySelector("#enamelColorInput"))
-      savedForm
-        .querySelector("#enamelParameterFields")
-        ?.insertAdjacentHTML(
-          "beforeend",
-          '<label class="field" id="enamelColorField"><span class="field__label">Цвет эмали</span><input id="enamelColorInput" type="text"></label>',
-        );
+    if (!savedForm.querySelector("#enamelColorFields")) {
+      const colors = el("enamelColorFields").cloneNode(true);
+      const oldField = savedForm.querySelector("#enamelColorField");
+      const color = oldField?.querySelector("input")?.value || "";
+      const front = colors.querySelector("#enamelColorInput");
+      const back = colors.querySelector("#enamelBackColorInput");
+      front.setAttribute("value", color);
+      // Older two-sided records used one shared color. Retain their meaning.
+      back.setAttribute("value", finishSideCount(savedForm.querySelector("#finishSidesSelect")?.value) === 2 ? color : "");
+      if (oldField) oldField.replaceWith(colors);
+      else savedForm.querySelector("#enamelParameterFields")?.append(colors);
+    }
     const consumption = savedForm.querySelector("#veneerConsumptionList"),
       adjustments = savedForm.querySelector("#priceAdjustmentsList");
     if (
@@ -11076,8 +11107,11 @@
           childLevel,
         ),
       );
-      if (isDetailedPanelCalculation() && normalized.enamelColor)
-        rows.push(specRow("Цвет эмали", normalized.enamelColor, childLevel));
+      if (isDetailedPanelCalculation()) {
+        enamelColorRows(normalized).forEach(([label, color]) => {
+          if (color) rows.push(specRow(label, color, childLevel));
+        });
+      }
     }
 
     return rows;
@@ -11329,7 +11363,7 @@
       } else if (globalFinish.finishId === "enamel") {
         finish.push(
           r("Схема покрытия", enamelVariantLabel(globalFinish.enamelVariant) || "—"),
-          r("Цвет эмали", globalFinish.enamelColor || "—"),
+          ...enamelColorRows(globalFinish).map(([label, color]) => r(label, color || "—")),
         );
       }
     }
@@ -16634,7 +16668,14 @@
     set(form.lacquerGlossSelect, finish.lacquerGloss);
     set(form.lacquerProcessSelect, finish.lacquerProcess);
     set(form.enamelVariantSelect, finish.enamelVariant);
-    if (isDetailedPanelCalculation()) set(el("enamelColorInput"), finish.enamelColor || "", "input");
+    if (isDetailedPanelCalculation()) {
+      set(el("enamelColorInput"), finish.enamelColor || "", "input");
+      set(
+        el("enamelBackColorInput"),
+        finishSideCount(finish.sides) === 2 ? finish.enamelBackColor ?? finish.enamelColor ?? "" : "",
+        "input",
+      );
+    }
     set(form.toningSelect, finish.toning);
     set(form.isolatorSelect, finish.isolator);
     const rows = Array.from(form.sizeRows.querySelectorAll("[data-size-row]"));

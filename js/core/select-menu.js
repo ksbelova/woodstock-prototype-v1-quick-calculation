@@ -365,6 +365,6 @@
 /* The enamel picker is only used by the detailed panel calculation. */
 if (document.body.classList.contains("detailed-panels-page") && document.currentScript) {
   const enamelPicker = document.createElement("script");
-  enamelPicker.src = new URL("./enamel-color-picker.js?v=20261217-1", document.currentScript.src).href;
+  enamelPicker.src = new URL("./enamel-color-picker.js?v=20261221-enamel-sides", document.currentScript.src).href;
   document.head.append(enamelPicker);
 }

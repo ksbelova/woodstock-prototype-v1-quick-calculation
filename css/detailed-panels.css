@@ -331,6 +331,13 @@ body.detailed-panels-page:not(.quick-panels-page) .plate-page .field-grid--size-
 .detailed-panels-page #finishParameterFields > :last-child:not(.is-hidden) {
   margin-bottom: 0;
 }
+.detailed-panels-page #enamelParameterFields > * {
+  grid-column: 1 / -1;
+}
+.detailed-panels-page #enamelColorFields > .field,
+.detailed-panels-page #enamelColorNote {
+  margin: 0;
+}
 @media (min-width: 651px) {
   .detailed-panels-page .field-grid--size-row {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.7fr);

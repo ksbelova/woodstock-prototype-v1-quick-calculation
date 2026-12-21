@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Плитные материалы и изделия — подробный расчёт Woodstock</title>
     <link rel="stylesheet" href="../../css/main.css?v=20261217-structure" />
-    <link rel="stylesheet" href="../../css/detailed-panels.css?v=20261217-structure" />
+    <link rel="stylesheet" href="../../css/detailed-panels.css?v=20261221-enamel-sides" />
   </head>
   <body class="detailed-panels-page">
     <main class="start-page calc-page plate-page">
@@ -654,9 +654,17 @@
                     data-validation-error="finishEnamel"
                   ></span>
                 </label>
-                <label class="field" id="enamelColorField"
-                  ><span class="field__label">Цвет эмали</span><input id="enamelColorInput" type="text"
-                /></label>
+                <div class="field-grid" id="enamelColorFields">
+                  <label class="field" id="enamelColorField">
+                    <span class="field__label">Цвет эмали</span>
+                    <input id="enamelColorInput" type="text" aria-describedby="enamelColorNote" />
+                  </label>
+                  <label class="field is-hidden" id="enamelBackColorField">
+                    <span class="field__label">Цвет эмали обратной стороны</span>
+                    <input id="enamelBackColorInput" type="text" aria-describedby="enamelColorNote" />
+                  </label>
+                  <p class="field__note" id="enamelColorNote">Цвет на экране может немного отличаться от реального. Точный оттенок сверяют по образцу до запуска производства.</p>
+                </div>
               </div>
             </div>
 
@@ -850,7 +858,7 @@
     <script src="../../js/core/panels-core.js?v=20261028-edge-threshold"></script>
     <script src="../../js/core/specification-state.js?v=20261125-page-edit"></script>
     <script src="../../js/specification-bridge.js?v=20261125-page-edit"></script>
-    <script src="../../js/detailed-panels.js?v=20261221-empty-totals"></script>
-    <script src="../../js/core/select-menu.js?v=20261217-310"></script>
+    <script src="../../js/detailed-panels.js?v=20261221-enamel-sides"></script>
+    <script src="../../js/core/select-menu.js?v=20261221-enamel-sides"></script>
   </body>
 </html>

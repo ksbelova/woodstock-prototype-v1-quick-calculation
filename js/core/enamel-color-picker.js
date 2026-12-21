@@ -1,4 +1,4 @@
-/* Enamel palette. The existing enamelColorInput remains the persisted value. */
+/* Shared palette for both independently persisted enamel colors. */
 (() => {
   "use strict";
   const script = document.currentScript;
@@ -25,7 +25,9 @@
     .replace(/ё/g, "е").replace(/рал/g, "ral").replace(/нцс/g, "ncs")
     .replace(/[\s\-‐‑‒–—−]+/g, "");
   const findColor = (value) => byCode.get(normal(value));
-  const field = () => document.getElementById("enamelColorInput");
+  const controlSelector = "#enamelColorInput, #enamelBackColorInput";
+  const fields = () => [...root.querySelectorAll(controlSelector)];
+  const isCurrentControl = (input) => input?.matches?.(controlSelector) && root.contains(input);
   const finish = () => document.getElementById("finishSelect");
   let loading = null, failed = [], selected = "", active = "all", visible = PAGE_SIZE;
   let target = null, opening = 0;
@@ -50,7 +52,7 @@
       entries.forEach((entry) => byCode.set(entry.key, entry));
     })).then((results) => {
       failed = pending.filter((_, index) => results[index].status === "rejected").map(({ id }) => id);
-      syncField();
+      fields().forEach(syncField);
     }).finally(() => { loading = null; });
     return loading;
   }
@@ -83,7 +85,6 @@
           <div class="enamel-picker__selection-text"><span class="field__label">Выбранный цвет</span><strong></strong><span class="enamel-picker__selection-name"></span></div>
           <button type="button" class="enamel-picker__clear">Сбросить</button>
         </div>
-        <p class="field__note">Цвет на экране может отличаться от реального образца.</p>
         <div class="enamel-picker__actions">
           <button type="button" class="secondary-button" data-enamel-close>Отмена</button>
           <button type="button" class="next-step-button enamel-picker__apply">Выбрать</button>
@@ -105,15 +106,14 @@
     tabs.append(button);
   }
 
-  function syncField() {
-    const input = field();
-    if (!input) return;
+  function syncField(input) {
     if (!input.readOnly) input.readOnly = true;
     input.classList.add("enamel-picker-trigger");
     input.setAttribute("role", "button");
     input.setAttribute("aria-haspopup", "dialog");
     input.setAttribute("aria-controls", dialog.id);
-    input.setAttribute("aria-label", `Цвет эмали: ${input.value || "Выберите цвет"}`);
+    const label = input.closest(".field")?.querySelector(".field__label")?.textContent || "Цвет эмали";
+    input.setAttribute("aria-label", `${label}: ${input.value || "Выберите цвет"}`);
     input.placeholder = "Выберите цвет";
     const color = findColor(input.value);
     input.classList.toggle("enamel-picker-trigger--color", Boolean(color));
@@ -243,29 +243,30 @@
   retry.addEventListener("click", refresh);
   clear.addEventListener("click", () => { selected = ""; updateSelection(); });
   apply.addEventListener("click", () => {
-    if (target !== field() || !isAvailable(target)) { close(); return; }
+    if (!isCurrentControl(target) || !isAvailable(target)) { close(); return; }
     const input = target;
     if (input.value !== selected) {
       input.value = selected;
       // Same event as the previous text entry: existing recalc/persistence are unchanged.
       input.dispatchEvent(new Event("input", { bubbles: true }));
-      syncField();
+      syncField(input);
     }
     close();
   });
   document.addEventListener("click", (event) => {
-    if (event.target === field()) open(event.target);
+    if (isCurrentControl(event.target)) open(event.target);
   });
   document.addEventListener("keydown", (event) => {
-    if (event.target === field() && ["Enter", " "].includes(event.key)) {
+    if (isCurrentControl(event.target) && ["Enter", " "].includes(event.key)) {
       event.preventDefault(); open(event.target);
     }
   });
-  root.addEventListener("input", (event) => { if (event.target === field()) syncField(); });
+  root.addEventListener("input", (event) => { if (isCurrentControl(event.target)) syncField(event.target); });
   function syncRestored() {
-    syncField();
-    if (field()?.value && !cache.size && !loading && !failed.length) load();
-    if (dialog.open && (target !== field() || !isAvailable(target))) close();
+    const inputs = fields();
+    inputs.forEach(syncField);
+    if (inputs.some((input) => input.value) && !cache.size && !loading && !failed.length) load();
+    if (dialog.open && (!isCurrentControl(target) || !isAvailable(target))) close();
   }
   // The specification restores form HTML and input values in place. Do not retain
   // references to obsolete fields or add controls inside that saved form.

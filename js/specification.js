@@ -2309,6 +2309,7 @@
           "lacquerProcessSelect",
           "enamelVariantSelect",
           "enamelColorInput",
+          "enamelBackColorInput",
           "finishSidesSelect",
           "toningSelect",
           "isolatorSelect",
