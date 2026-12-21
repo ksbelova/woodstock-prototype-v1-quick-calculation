@@ -533,7 +533,7 @@ function renderResult() {
     return;
   }
 
-  ui.resultTotal.textContent = calc.total ? money.format(calc.total) : "—";
+  ui.resultTotal.textContent = calc.total ? money.format(calc.total) : "";
 }
 
 function validateQuickFieldOnBlur(key) {

@@ -431,7 +431,7 @@
     $("resultTotal").textContent = result?.pricingUnavailable
       ? "Стоимость уточняется"
       : !hasKnownPrice && !ready
-        ? "—"
+        ? ""
         : partial
           ? hasKnownPrice
             ? money(result.finalTotal) + " *"

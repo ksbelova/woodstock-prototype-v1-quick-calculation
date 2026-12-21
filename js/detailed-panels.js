@@ -11745,13 +11745,13 @@
       );
       const retail = el("specRetailTotal"),
         discount = el("specDiscountAmount");
-      if (retail) retail.textContent = complete ? money(result.retailTotal) : "—";
+      if (retail) retail.textContent = complete ? money(result.retailTotal) : "";
       if (discount)
         discount.textContent = complete
           ? result.retailTotal > result.finalTotal
             ? "− " + money(result.retailTotal - result.finalTotal)
             : money(0)
-          : "—";
+          : "";
     }
     const multiplePositions = (result.validSizes || []).length > 1;
     form.specPricePerM2Label.textContent = multiplePositions
@@ -11817,8 +11817,12 @@
       form.specPricePerM2.textContent = "—";
       form.specPricePerPiece.textContent = "—";
       form.specTotal.textContent =
-        result.requiresProductionCost && (result.validSizes || []).length > 0 ? "Уточняется" : "—";
-      form.specVat.textContent = isDetailedPanelCalculation() ? "—" : "В том числе НДС 22%: —";
+        result.requiresProductionCost && (result.validSizes || []).length > 0
+          ? "Уточняется"
+          : isDetailedPanelCalculation()
+            ? ""
+            : "—";
+      form.specVat.textContent = isDetailedPanelCalculation() ? "" : "В том числе НДС 22%: —";
     }
   }
 
