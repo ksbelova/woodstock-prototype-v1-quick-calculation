@@ -5279,13 +5279,10 @@
   function detailedGroupOwner() {
     return $("[data-size-row]", form.sizeRows);
   }
-  function detailedTransitionError(state) {
+  function detailedTransitionError(state, { validateMinimum = true } = {}) {
     if (!state.active) return "";
-    return state.rows.length < 2
-      ? "Для перехода рисунка добавьте минимум две позиции."
-      : state.mixed
-        ? "Для перехода рисунка выберите одинаковый тип изделия во всех позициях."
-        : "";
+    if (state.mixed) return "Для перехода рисунка выберите одинаковый тип изделия во всех позициях.";
+    return validateMinimum && state.rows.length < 2 ? "Для перехода рисунка добавьте минимум две позиции." : "";
   }
   function setDetailedRowCollapsed(row, collapsed) {
     if (!row) return;
@@ -5369,14 +5366,16 @@
       }
       updateSizeTransitionUI(row);
     }
-    const transitionError = detailedTransitionValidationAttempted ? detailedTransitionError(state) : "";
+    const transitionError = detailedTransitionError(state, {
+      validateMinimum: detailedTransitionValidationAttempted,
+    });
     el("detailedSizeTransitionError").textContent = transitionError;
     el("detailedSizeTransitionError").classList.toggle("is-hidden", !transitionError);
     el("detailedSizeTransition").setAttribute("aria-invalid", String(Boolean(transitionError)));
     const referenceFormat = state.formats.values().next().value;
     rows.forEach((row) => {
       const format = manufacturingTypeForRow(row);
-      row.toggleAttribute("data-transition-conflict", Boolean(transitionError && state.mixed && format && format !== referenceFormat));
+      row.toggleAttribute("data-transition-conflict", Boolean(state.mixed && format && format !== referenceFormat));
     });
     el("sizeTransitionSummary").textContent = active
       ? "Переход рисунка: позиции " + state.rows.map((row) => row.dataset.position).join(", ")
