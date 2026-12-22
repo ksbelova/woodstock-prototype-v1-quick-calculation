@@ -4121,6 +4121,16 @@
     };
   }
 
+  function calibrationTargetErrorMessage(base, calibration, fallback) {
+    if (
+      base?.id === "dsp" &&
+      Number.isFinite(calibration.depthMm) &&
+      calibration.depthMm > 0 &&
+      calibration.depthMm < 1
+    ) return "При калибровке ДСП суммарный съём должен быть не менее 1 мм.";
+    return fallback;
+  }
+
   function operationPriceComesFromProduction(base = selectedBase()) {
     if (!base) return false;
     const automaticBases = Array.isArray(data?.meta?.automaticOperationRateBaseIds)
@@ -10164,7 +10174,7 @@
         calibrationPricingStatus = "invalid_base_thickness";
         if (addAttempted || touchedFields.has("calibrationTarget"))
           warnings.push(
-            "Толщина после калибровки должна быть меньше исходной; для ДСП суммарный съём — от 1 мм.",
+            calibrationTargetErrorMessage(base, calibration, "Толщина после калибровки должна быть меньше исходной; для ДСП суммарный съём — от 1 мм."),
           );
         hasPartialPrice = true;
       } else if (!Number.isFinite(calibrationRatePerM2PerMm) || calibrationRatePerM2PerMm <= 0) {
@@ -12838,7 +12848,7 @@
         "calibrationTarget",
         "толщину после калибровки",
         form.calibrationTargetInput,
-        "Толщина основы после калибровки должна быть меньше исходной толщины основы.",
+        calibrationTargetErrorMessage(base, calibration, "Толщина основы после калибровки должна быть меньше исходной толщины основы."),
         form.calibrationTargetError,
       );
     }
@@ -13357,7 +13367,7 @@
       calibrationTargetMissing && (addAttempted || calibrationTouched)
         ? "Укажите толщину основы после калибровки."
         : calibrationInvalid && (addAttempted || calibrationTouched)
-          ? "Толщина основы после калибровки должна быть меньше исходной толщины основы."
+          ? calibrationTargetErrorMessage(base, calibration, "Толщина основы после калибровки должна быть меньше исходной толщины основы.")
           : "";
     setControlError(
       form.calibrationTargetInput,
@@ -14902,8 +14912,9 @@
       calibrationForSave.enabled &&
       !calibrationForSave.valid
     ) {
-      form.saveStatus.textContent =
-        "Толщина основы после калибровки должна быть меньше исходной толщины основы";
+      form.saveStatus.textContent = calibrationTargetErrorMessage(
+        lastCalculation.base, calibrationForSave, "Толщина основы после калибровки должна быть меньше исходной толщины основы",
+      );
       return;
     }
     if (thickWorkCoefficientRequired(lastCalculation)) {
