@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Плитные материалы и изделия — подробный расчёт Woodstock</title>
     <link rel="stylesheet" href="../../css/main.css?v=20261217-structure" />
-    <link rel="stylesheet" href="../../css/detailed-panels.css?v=20261221-veneer-price-guide" />
+    <link rel="stylesheet" href="../../css/detailed-panels.css?v=20261222-panel-texts-transition" />
   </head>
   <body class="detailed-panels-page">
     <main class="start-page calc-page plate-page">
@@ -125,7 +125,7 @@
                     id="veneerAInput"
                     type="text"
                     autocomplete="off"
-                    placeholder="Выберите шпон"
+                    placeholder="Выберите породу"
                     aria-controls="veneerASuggestions"
                     aria-expanded="false"
                   />
@@ -151,9 +151,9 @@
               </label>
 
               <label class="field is-hidden" id="veneerAPricePositionField">
-                <span class="field__label">Позиция прайса (сорт)</span>
+                <span class="field__label">Сорт</span>
                 <select id="veneerAPricePositionSelect" aria-describedby="veneerAPricePositionError">
-                  <option value="">Выберите позицию прайса (сорт)</option>
+                  <option value="">Выберите сорт</option>
                 </select>
                 <span class="field__error" id="veneerAPricePositionError"></span>
               </label>
@@ -214,9 +214,9 @@
                 <span class="field__error" id="veneerBError"></span>
               </div>
               <label class="field is-hidden" id="veneerBPricePositionField">
-                <span class="field__label">Позиция прайса (сорт)</span>
+                <span class="field__label">Сорт</span>
                 <select id="veneerBPricePositionSelect" aria-describedby="veneerBPricePositionError">
-                  <option value="">Выберите позицию прайса (сорт)</option>
+                  <option value="">Выберите сорт</option>
                 </select>
                 <span class="field__error" id="veneerBPricePositionError"></span>
               </label>
@@ -235,8 +235,7 @@
                   <option value="">Выберите тип рисунка</option>
                 </select>
                 <span class="field__note" id="veneerCutHint"
-                  >Радиальный. Рисунок из ровных полос, спокойный и однородный.<br />Тангенциальный. Рисунок
-                  из дуг и волн, яркий и живой. Листы не похожи друг на друга.</span
+                  >Радиальный: Годичные слои идут прямыми параллельными линиями по всему листу. Рисунок получается ровным и спокойным.<br />Тангенциальный: Годичные слои образуют конусы, углы и изогнутые линии. Рисунок получается выразительным, с крупным узором.</span
                 >
                 <span class="field__error" id="veneerCutError"></span>
               </label>
@@ -256,8 +255,7 @@
                   <option value="">Выберите тип рисунка</option>
                 </select>
                 <span class="field__note" id="veneerBCutHint"
-                  >Радиальный. Рисунок из ровных полос, спокойный и однородный.<br />Тангенциальный. Рисунок
-                  из дуг и волн, яркий и живой. Листы не похожи друг на друга.</span
+                  >Радиальный: Годичные слои идут прямыми параллельными линиями по всему листу. Рисунок получается ровным и спокойным.<br />Тангенциальный: Годичные слои образуют конусы, углы и изогнутые линии. Рисунок получается выразительным, с крупным узором.</span
                 >
                 <span class="field__error" id="veneerBCutError"></span>
               </label>
@@ -858,7 +856,7 @@
     <script src="../../js/core/panels-core.js?v=20261028-edge-threshold"></script>
     <script src="../../js/core/specification-state.js?v=20261125-page-edit"></script>
     <script src="../../js/specification-bridge.js?v=20261125-page-edit"></script>
-    <script src="../../js/detailed-panels.js?v=20261221-veneer-price-guide"></script>
+    <script src="../../js/detailed-panels.js?v=20261222-panel-texts-transition"></script>
     <script src="../../js/core/select-menu.js?v=20261221-veneer-pattern"></script>
   </body>
 </html>

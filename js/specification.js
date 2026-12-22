@@ -662,7 +662,7 @@
       ? join([
           side.displayName || side.name,
           side.pricePositionName && side.pricePositionName !== (side.displayName || side.name)
-            ? "Позиция прайса: " + side.pricePositionName
+            ? "Сорт: " + side.pricePositionName
             : "",
           side.article ? "Артикул: " + side.article : "",
           side.typeName,
@@ -1031,7 +1031,7 @@
       details
         .filter(
           ([key, value]) =>
-            key !== "Позиция прайса (сорт)" ||
+            !["Сорт", "Позиция прайса (сорт)"].includes(key) ||
             ![
               record.veneerA,
               record.sideB,

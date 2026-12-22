@@ -281,9 +281,19 @@
   outline: 1px solid #b42318;
   outline-offset: 4px;
 }
-.detailed-panels-page .size-row__header > [data-size-transition-header-error] {
-  grid-column: 1 / -1;
+.detailed-panels-page .size-row[data-transition-conflict] {
+  outline: 1px solid #b42318;
+}
+.detailed-panels-page #detailedSizeTransitionBlock {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+.detailed-panels-page #detailedSizeTransitionBlock > p {
   margin: 0;
+}
+.detailed-panels-page #veneerOneSideUnavailable {
+  color: var(--muted);
 }
 .detailed-panels-page .size-row > [data-size-manufacturing-field] {
   margin-bottom: 16px;

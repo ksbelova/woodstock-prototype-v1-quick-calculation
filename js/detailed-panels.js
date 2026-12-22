@@ -219,6 +219,7 @@
   let layoutFieldInteracted = false;
   let layoutValidationAttempted = false;
   let addAttempted = false;
+  let detailedTransitionValidationAttempted = false;
   const touchedFields = new Set();
 
   // Валидация полей
@@ -573,6 +574,20 @@
       price: selected.price,
     };
   }
+
+  const FACE_SPECIES_ERROR = "Выберите породу из списка.";
+  const FACE_THICKNESS_ERROR = "Выберите толщину лицевого слоя.";
+  const FACE_PATTERN_ERROR = "Выберите тип рисунка лицевой стороны.";
+  const FACE_LAYOUT_ERROR = "Выберите раскладку шпона лицевой стороны.";
+  const LAYOUT_DESCRIPTION_ERROR = "Опишите раскладку в комментарии или прикрепите схему.";
+  const ROUGH_BACK_NOTE =
+    "Шпон любой породы с допустимыми трещинами и другими природными дефектами. Уравновешивает лицевую сторону, чтобы плиту не повело.";
+  const PAPER_BACK_NOTE =
+    "Облицовочная бумага вместо шпона. Подходит, когда обратная сторона будет скрыта.";
+  const PATTERN_NOTES = [
+    "Радиальный: Годичные слои идут прямыми параллельными линиями по всему листу. Рисунок получается ровным и спокойным.",
+    "Тангенциальный: Годичные слои образуют конусы, углы и изогнутые линии. Рисунок получается выразительным, с крупным узором.",
+  ];
 
   const MULTI_LAYOUT_IDS = new Set(["straight", "diagonal45", "herringbone", "custom"]);
 
@@ -1430,7 +1445,7 @@
       return false;
     }
     if (!Number.isFinite(thickness)) {
-      setVeneerThicknessError(addAttempted ? "Выберите толщину лицевого шпона из справочника." : "");
+      setVeneerThicknessError(addAttempted ? FACE_THICKNESS_ERROR : "");
       return false;
     }
     const valid = allowed.some((value) => Math.abs(value - thickness) < 0.001);
@@ -1447,11 +1462,7 @@
       form.veneerAInputLabel.textContent = isReady ? "Готовая рубашка" : "Порода на лицевой стороне";
     form.veneerAInput.placeholder = isReady
       ? "Введите наименование или артикул готовой рубашки"
-      : window.WoodstockPanelsView
-        ? "Выберите шпон"
-        : type
-          ? "Введите название шпона"
-          : "Введите наименование шпона";
+      : "Выберите породу";
   }
 
   function updateVeneerThicknessOptions({ preserve = true } = {}) {
@@ -1575,7 +1586,7 @@
     const choiceRequired = active && variants.length > 1;
     select.closest(".field").classList.toggle("is-hidden", !choiceRequired);
     select.required = choiceRequired;
-    select.replaceChildren(new Option("Выберите позицию прайса (сорт)", ""));
+    select.replaceChildren(new Option("Выберите сорт", ""));
     variants.forEach((item) => {
       const option = new Option(veneerPricePositionName(item), item.id);
       const price = veneerPricePerM2(item, item.prices?.retail);
@@ -1770,7 +1781,80 @@
     }
     note.textContent = content;
     note.classList.toggle("is-hidden", !content);
+    return note;
   }
+
+  function syncPanelPatternNotes() {
+    // Restore snapshots written before the revised text without changing their selections.
+    for (const id of ["veneerCutHint", "veneerBCutHint"]) {
+      const note = el(id);
+      if (note && note.textContent !== PATTERN_NOTES.join(""))
+        note.replaceChildren(PATTERN_NOTES[0], document.createElement("br"), PATTERN_NOTES[1]);
+    }
+  }
+
+  function panelLayoutNote(id) {
+    if (id === "mixmatch")
+      return "Шпон из нескольких пачек набирают вперемешку, поэтому рисунок получается разнообразным. Для набора закладывают минимум три пачки.";
+    if (layoutNeedsTz(id))
+      return "Раскладку делают по эскизу или техническому заданию. Схему приложите к расчёту файлом.";
+    return "";
+  }
+
+  function addDescriptionReference(control, id) {
+    const ids = new Set((control.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean));
+    ids.add(id);
+    control.setAttribute("aria-describedby", [...ids].join(" "));
+  }
+
+  function syncPanelVeneerNotes() {
+    const detailed = isDetailedPanelCalculation();
+    const oversized = detailed && $$("[data-size-row]", form.sizeRows).some((row) =>
+      diagonalSizeIncompatible(num($("[data-size-length]", row)?.value), num($("[data-size-width]", row)?.value)),
+    );
+    for (const [select, side, layout] of [
+      [form.layoutSelect, "Face", effectiveLayoutId()],
+      [form.layoutBSelect, "Back", effectiveLayoutBId()],
+    ]) {
+      const error = oversized && layout === "diagonal45";
+      const diagonal = select.querySelector('option[value="diagonal45"]');
+      const inherited = side === "Back" ? select.querySelector('option[value=""]') : null;
+      const inheritedDiagonal = inherited && effectiveLayoutId() === "diagonal45";
+      if (detailed) {
+        for (const [option, applies] of [[diagonal, true], [inherited, inheritedDiagonal]]) {
+          if (!option) continue;
+          const unavailable = oversized && applies && !option.selected;
+          if (unavailable) option.dataset.optionDescription = diagonalValidationMessage();
+          else delete option.dataset.optionDescription;
+          option.disabled = unavailable;
+        }
+      }
+      const unavailable = oversized && !error && (diagonal?.disabled || inherited?.disabled);
+      const note = detailedNote(
+        select,
+        "panelLayout" + side + "Note",
+        error || unavailable
+          ? diagonalValidationMessage()
+          : detailed && layout === "diagonal45"
+            ? "Шпон укладывают под углом 45°. Подходит для деталей до " + diagonalSizeLimitText() + " мм."
+            : panelLayoutNote(layout),
+      );
+      note.classList.toggle("field__error", error);
+      note.classList.toggle("field__note", !error);
+      addDescriptionReference(select, note.id);
+    }
+    const back = form.reverseSideSelect;
+    const oneSide = faceMaterialSelectionReady() && form.veneeredSidesSelect.value === "1";
+    const note = detailedNote(
+      back,
+      "panelReverseSideNote",
+      oneSide && !isQuickWallPanel() && (detailed || !back.disabled)
+        ? back.value === "rough" ? ROUGH_BACK_NOTE : back.value === "paper" ? PAPER_BACK_NOTE : ""
+        : "",
+    );
+    addDescriptionReference(back, note.id);
+  }
+
   function ensureDetailedFields() {
     if (!isDetailedPanelCalculation()) return;
     const product = el("productKindSelect");
@@ -1799,6 +1883,8 @@
     label(form.veneeredSidesSelect, "Фанеровка");
     label(form.layoutSelect, "Раскладка лицевой стороны");
     label(form.layoutBSelect, "Раскладка обратной стороны");
+    for (const side of ["A", "B"])
+      label(el("veneer" + side + "PricePositionSelect"), "Сорт");
     if (form.calibrationTargetInput && !el("calibrationTargetLimitNote"))
       detailedNote(
         form.calibrationTargetInput,
@@ -1908,7 +1994,7 @@
       !ready
         ? pendingNote
         : sortAOptions.length === 1
-          ? "Для выбранного шпона доступна только одна позиция прайса."
+          ? "Для выбранного шпона доступен только один сорт."
           : "",
     );
     const cutAOptions = detailedAvailableOptions(form.veneerCutSelect);
@@ -1975,7 +2061,7 @@
       !backGroup
         ? "Сначала выберите породу шпона на обратной стороне."
         : sortBOptions.length === 1
-          ? "Для выбранного шпона доступна только одна позиция прайса."
+          ? "Для выбранного шпона доступен только один сорт."
           : "",
     );
     const cutBOptions = detailedAvailableOptions(form.veneerBCutSelect);
@@ -2015,27 +2101,23 @@
     );
     // Тип шпона и поиск породы — два равноправных способа выбора материала.
     updateVeneerAInputAvailability();
-    detailedNote(
+    const sidesNote = detailedNote(
       form.veneeredSidesSelect,
       "veneerSidesLimitNote",
-      ready && one ? "С одной стороны — доступно для шпона толщиной до 1,5 мм" : "",
+      ready && one ? "Доступно для шпона толщиной до 1,5 мм." : "",
     );
+    const oneSide = detailedNote(form.veneeredSidesSelect, "veneerOneSideUnavailable", ready && one ? "С одной стороны" : "");
+    oneSide.setAttribute("aria-disabled", "true");
+    addDescriptionReference(form.veneeredSidesSelect, sidesNote.id);
+    addDescriptionReference(form.veneeredSidesSelect, oneSide.id);
     detailedNote(
       form.veneerBModeSelect,
       "veneerBackLimitNote",
       form.veneerBModeSelect.disabled ? "Для выбранного шпона доступен только тот же шпон." : "",
     );
-    for (const [select, id, value] of [
-      [form.layoutSelect, "diagonalFaceNote", effectiveLayoutId()],
-      [form.layoutBSelect, "diagonalBackNote", effectiveLayoutBId()],
-    ])
-      detailedNote(
-        select,
-        id,
-        value === "diagonal45"
-          ? `Шпон укладывают под углом 45°. Подходит для деталей до ${diagonalSizeLimitText()} мм.`
-          : "",
-      );
+    // Clear stale notes restored from older form snapshots.
+    el("diagonalFaceNote")?.remove();
+    el("diagonalBackNote")?.remove();
     const enamel = form.finishSelect.value === "enamel";
     const twoSides = enamel && finishSideCount(form.finishSidesSelect.value) === 2;
     const frontLabel = el("enamelColorField")?.querySelector(".field__label");
@@ -2461,7 +2543,11 @@
         return true;
       }
       if (commitExactMatch()) return true;
-      setAutocompleteError(input, error, "Выберите точное наименование из справочника.");
+      setAutocompleteError(
+        input, error, validationKey === "veneerA" && selectedMaterialType() !== "ready_shirt"
+          ? FACE_SPECIES_ERROR
+          : "Выберите точное наименование из справочника.",
+      );
       return false;
     };
 
@@ -4411,7 +4497,13 @@
           ?.value || "same";
     if (isDetailedPanelCalculation()) {
       const single = form.veneeredSidesSelect.querySelector('option[value="1"]');
-      if (single) single.hidden = requiresTwoFaceSides(thickness);
+      if (single) {
+        single.hidden = false;
+        single.disabled = requiresTwoFaceSides(thickness);
+        if (single.disabled)
+          single.dataset.optionDescription = "Доступно для шпона толщиной до 1,5 мм.";
+        else delete single.dataset.optionDescription;
+      }
     }
 
     const previousReverseSide = form.reverseSideSelect.value;
@@ -4533,7 +4625,7 @@
 
   function setLayoutTzError(show) {
     if (!form.layoutTzError) return;
-    form.layoutTzError.textContent = show ? "Добавьте описание раскладки или приложите файл." : "";
+    form.layoutTzError.textContent = show ? LAYOUT_DESCRIPTION_ERROR : "";
     form.layoutTzError.classList.toggle("is-hidden", !show);
   }
 
@@ -4545,6 +4637,15 @@
     const maxLength = num(data?.meta?.diagonal45MaxLengthMm) || 2800;
     const maxWidth = num(data?.meta?.diagonal45MaxWidthMm) || 2070;
     return (length <= maxLength && width <= maxWidth) || (length <= maxWidth && width <= maxLength);
+  }
+
+  function diagonalSizeIncompatible(length, width) {
+    return length > 0 && width > 0 && !diagonalSizeFits(length, width);
+  }
+
+  function diagonalValidationMessage() {
+    return "Для раскладки «Диагональ 45°» максимальный размер детали " +
+      diagonalSizeLimitText() + " мм. Уменьшите размер или выберите другую раскладку.";
   }
 
   function updateLayoutUI() {
@@ -4576,10 +4677,16 @@
 
   function updateVeneerLayoutWarnings(result = lastCalculation) {
     const layout = effectiveLayoutId();
-    const designContrast = selectedMaterialType() === "design" && ["book", "turn180"].includes(layout);
+    const contrastLayouts = ["book", "turn180"];
+    const backType = form.veneerBModeSelect.value === "other"
+      ? materialTypeOf(selectedVeneerB || selectedVeneerBGroup)
+      : selectedMaterialType();
+    const designContrast =
+      (selectedMaterialType() === "design" && contrastLayouts.includes(layout)) ||
+      (isDetailedPanelCalculation() && backType === "design" && contrastLayouts.includes(effectiveLayoutBId()));
     form.designLayoutWarning.classList.toggle("is-hidden", !designContrast);
     form.designLayoutWarning.textContent = designContrast
-      ? "Для дизайн-шпона рекомендуется прямая раскладка. При перевороте ламелей может появиться выраженный контраст по цвету и рисунку."
+      ? "Для дизайн-шпона рекомендуется прямая раскладка, чтобы поверхность была однородной. При перевороте листов он может заметно меняться по цвету и рисунку."
       : "";
 
     const mixMatch = result?.mixMatchVeneerPricing;
@@ -5083,13 +5190,14 @@
     clearTouchedPrefix(`positionEdge:${row.dataset.rowId}:`);
     clearTouchedPrefix(`positionFinish:${row.dataset.rowId}:`);
     row.remove();
+    if (isDetailedPanelCalculation()) detailedTransitionValidationAttempted = false;
     activeSizeRow = $("[data-size-row]", form.sizeRows);
     updateSizeRemoveButtons();
     if (positionFinishOverridesEnabled) renderPositionFinishOverrides();
     recalc();
   }
   function requestDetailedSizeDelete(row) {
-    const transition = Boolean($("[data-size-transition]", row)?.checked);
+    const transition = detailedTransitionActive();
     const message =
       "Все параметры этой позиции будут удалены. Восстановить их не получится." +
       (transition
@@ -5113,47 +5221,68 @@
     dialog.showModal();
   }
 
+  function detailedTransitionMarkup() {
+    return '<div id="detailedSizeTransitionBlock"><label class="toggle-line"><input id="detailedSizeTransition" type="checkbox" aria-describedby="detailedSizeTransitionNote detailedSizeTransitionHint detailedSizeTransitionError" /><span>Переход рисунка</span></label><p class="field__note" id="detailedSizeTransitionNote">Рисунок шпона продолжается с одной детали на другую. Каждую деталь добавьте отдельной позицией.</p><p class="field__note" id="detailedSizeTransitionHint">Переход применяется ко всем позициям расчёта. Детали без перехода или с другим переходом рассчитайте отдельно и добавьте в спецификацию.</p><p class="field__error is-hidden" id="detailedSizeTransitionError" aria-live="polite"></p></div>';
+  }
+
+  function detailedTransitionActive() {
+    return Boolean(el("detailedSizeTransition")?.checked);
+  }
+
   function detailedGroupMarkup() {
-    return '<div id="sizeGroupFields"><p class="field__note is-hidden" id="sizeTransitionSummary"></p><p class="field__note is-hidden" id="sizeTransitionSummaryNote">Если переходов несколько, рассчитайте каждый отдельно и добавьте все расчёты в спецификацию.</p><label class="field"><span class="field__label">Комментарий</span><textarea id="sizeGroupComment" rows="3" placeholder="Комментарий к позициям"></textarea><span class="field__error" id="sizeGroupError"></span></label><div class="field file-upload-box"><label class="field__label" for="sizeGroupFiles">Файлы</label><span class="file-target" id="sizeGroupFileTarget"><input id="sizeGroupFiles" type="file" multiple accept=".pdf,.dwg,.dxf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" aria-label="Выберите файлы"><span class="field__note">Выберите или перетащите файл сюда</span></span><div class="uploaded-files is-hidden" id="sizeGroupFileNames">Файлы не выбраны</div></div></div>';
+    return '<div id="sizeGroupFields"><p class="field__note is-hidden" id="sizeTransitionSummary"></p><label class="field"><span class="field__label">Комментарий</span><textarea id="sizeGroupComment" rows="3" placeholder="Комментарий к позициям"></textarea><span class="field__error" id="sizeGroupError"></span></label><div class="field file-upload-box"><label class="field__label" for="sizeGroupFiles">Файлы</label><span class="file-target" id="sizeGroupFileTarget"><input id="sizeGroupFiles" type="file" multiple accept=".pdf,.dwg,.dxf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" aria-label="Выберите файлы"><span class="field__note">Выберите или перетащите файл сюда</span></span><div class="uploaded-files is-hidden" id="sizeGroupFileNames">Файлы не выбраны</div></div></div>';
   }
   function ensureDetailedGroupFields() {
     if (!isDetailedPanelCalculation()) return;
+    if (!el("detailedSizeTransition")) form.sizeRows.insertAdjacentHTML("beforebegin", detailedTransitionMarkup());
     if (!el("sizeGroupFields")) form.addSizeRowBtn.insertAdjacentHTML("afterend", detailedGroupMarkup());
+    const toggle = el("detailedSizeTransition");
+    if (!detailedFieldBindings.has(toggle)) {
+      detailedFieldBindings.add(toggle);
+      toggle.addEventListener("change", () => {
+        detailedTransitionValidationAttempted = false;
+        recalc();
+      });
+    }
     const comment = el("sizeGroupComment"),
       files = el("sizeGroupFiles"),
       output = el("sizeGroupFileNames");
     if (comment && !detailedFieldBindings.has(comment)) {
       detailedFieldBindings.add(comment);
-      comment.addEventListener("input", recalc);
+      comment.addEventListener("input", () => {
+        detailedTransitionValidationAttempted = false;
+        recalc();
+      });
     }
     if (files && !detailedFieldBindings.has(files)) {
       detailedFieldBindings.add(files);
+      files.addEventListener("change", () => {
+        detailedTransitionValidationAttempted = false;
+      });
       bindFileInput(files, output, true);
     }
   }
   function detailedTransitionState() {
-    const rows = $$("[data-size-row]", form.sizeRows).filter(
-      (row) => $("[data-size-transition]", row)?.checked,
-    );
+    const active = detailedTransitionActive();
+    const rows = active ? $$("[data-size-row]", form.sizeRows) : [];
     const formats = new Set(rows.map(manufacturingTypeForRow).filter(Boolean));
     const comment = el("sizeGroupComment")?.value.trim() || "",
       files = uploadedFileNames(el("sizeGroupFiles"));
     return {
+      active,
       rows,
       formats,
-      comment,
-      files,
       described: Boolean(comment || files.length),
       mixed: formats.size > 1,
     };
   }
   function detailedGroupOwner() {
-    const rows = $$("[data-size-row]", form.sizeRows);
-    return rows.find((row) => $("[data-size-transition]", row)?.checked) || rows[0];
+    return $("[data-size-row]", form.sizeRows);
   }
   function detailedTransitionError(state) {
-    return state.rows.length === 1
-      ? "Для перехода рисунка отметьте минимум две позиции."
+    if (!state.active) return "";
+    return state.rows.length < 2
+      ? "Для перехода рисунка добавьте минимум две позиции."
       : state.mixed
         ? "Для перехода рисунка выберите одинаковый тип изделия во всех позициях."
         : "";
@@ -5161,8 +5290,6 @@
   function setDetailedRowCollapsed(row, collapsed) {
     if (!row) return;
     row.classList.toggle("is-collapsed", collapsed);
-    const headerError = $("[data-size-transition-header-error]", row);
-    if (headerError) headerError.classList.toggle("is-hidden", !collapsed || !headerError.textContent);
     const button = $("[data-size-collapse]", row);
     if (button) {
       button.textContent = collapsed ? "Развернуть" : "Свернуть";
@@ -5179,17 +5306,6 @@
           "afterbegin",
           '<button class="size-row__remove" data-size-collapse type="button" aria-expanded="true">Свернуть</button>',
         );
-    if (header && !$("[data-size-transition-header-error]", row))
-      header.insertAdjacentHTML("beforeend", '<p class="field__error is-hidden" data-size-transition-header-error></p>');
-    const extra = $("[data-size-extra]", row);
-    if (extra && !$("[data-size-transition-note]", row)) {
-      $("[data-size-transition]", row)
-        ?.closest("label")
-        ?.insertAdjacentHTML(
-          "afterend",
-          '<p class="field__note" data-size-transition-note>Рисунок шпона продолжается с одной детали на другую. Каждую деталь добавьте отдельной позицией.</p>',
-        );
-    }
     const q = $("[data-size-quantity]", row);
     if (q && !$("[data-size-transition-qty-note]", row))
       q.insertAdjacentHTML(
@@ -5236,24 +5352,45 @@
     ensureDetailedGroupFields();
     updateSizeRowIndexes();
     const rows = $$("[data-size-row]", form.sizeRows);
-    rows.forEach((row) => {
-      ensureDetailedSizeRowUI(row);
-      updateSizeTransitionUI(row);
-    });
     const state = detailedTransitionState(),
-      active = state.rows.length > 0;
+      active = state.active;
+    let targetCount = Math.max(rows.length, ...rows.map((row) => Number(row.dataset.transitionTargetCount) || 0));
+    for (const row of rows) {
+      ensureDetailedSizeRowUI(row);
+      const quantity = $("[data-size-quantity]", row);
+      if (active && quantity) {
+        const old = quantityValueState(row);
+        if (old.valid && old.value > 1) {
+          targetCount += old.value - 1;
+          row.dataset.transitionTargetCount = String(targetCount);
+          setDetailedRowCollapsed(row, false);
+        }
+        quantity.value = "1";
+      }
+      updateSizeTransitionUI(row);
+    }
+    const transitionError = detailedTransitionValidationAttempted ? detailedTransitionError(state) : "";
+    el("detailedSizeTransitionError").textContent = transitionError;
+    el("detailedSizeTransitionError").classList.toggle("is-hidden", !transitionError);
+    el("detailedSizeTransition").setAttribute("aria-invalid", String(Boolean(transitionError)));
+    const referenceFormat = state.formats.values().next().value;
+    rows.forEach((row) => {
+      const format = manufacturingTypeForRow(row);
+      row.toggleAttribute("data-transition-conflict", Boolean(transitionError && state.mixed && format && format !== referenceFormat));
+    });
     el("sizeTransitionSummary").textContent = active
       ? "Переход рисунка: позиции " + state.rows.map((row) => row.dataset.position).join(", ")
       : "";
     el("sizeTransitionSummary").classList.toggle("is-hidden", !active);
-    el("sizeTransitionSummaryNote").classList.toggle("is-hidden", !active);
     el("sizeGroupComment").placeholder = active
       ? "Опишите по номерам позиций, как стоят детали и куда идёт рисунок. Например: позиция 1 слева, позиция 2 справа. Вместо описания можно прикрепить схему файлом."
       : "Комментарий к позициям";
-    const missing = addAttempted && active && !state.described;
+    const missing = detailedTransitionValidationAttempted && active && !state.described;
     el("sizeGroupError").textContent = missing ? "Опишите переход в комментарии или прикрепите схему." : "";
     el("sizeGroupComment").closest(".field").classList.toggle("field--invalid", missing);
+    el("sizeGroupComment").setAttribute("aria-invalid", String(missing));
     el("sizeGroupFileTarget").classList.toggle("field--invalid", missing);
+    el("sizeGroupFiles").setAttribute("aria-invalid", String(missing));
   }
   function detailedSizeApproval(size) {
     if (!isDetailedPanelCalculation() || !(size.length > 0 && size.width > 0)) return null;
@@ -5290,6 +5427,17 @@
     const candidates = keepingLength.length ? keepingLength : keepingWidth.length ? keepingWidth : pairs;
     return candidates.sort((a, b) => b[0] * b[1] - a[0] * a[1])[0] || null;
   }
+  function detailedTransitionExplainsSizeError(validation) {
+    if (!isDetailedPanelCalculation() || !validation?.error) return false;
+    return (
+      validation.transitionQuantityInvalidPositions.length > 0 &&
+      validation.error === detailedTransitionError(detailedTransitionState())
+    ) || (
+      validation.transitionDescriptionInvalidPositions.length > 0 &&
+      validation.error === "Опишите переход в комментарии или прикрепите схему."
+    );
+  }
+
   function detailedLocalSizeLimitOnly(result) {
     if (!isDetailedPanelCalculation()) return false;
     const sizes = result?.sizes || [],
@@ -5331,13 +5479,11 @@
     );
     const diagonal =
       (effectiveLayoutId() === "diagonal45" || effectiveLayoutBId() === "diagonal45") &&
-      size.length > 0 &&
-      size.width > 0 &&
-      !diagonalSizeFits(size.length, size.width);
+      diagonalSizeIncompatible(size.length, size.width);
     set(
       "[data-size-layout-error]",
       diagonal
-        ? `Для раскладки «Диагональ 45°» максимальный размер детали ${diagonalSizeLimitText()} мм. Уменьшите размер или выберите другую раскладку.`
+        ? diagonalValidationMessage()
         : "",
     );
     const plywood =
@@ -5436,6 +5582,15 @@
       setDetailedRowCollapsed(row, false);
   }
   function migrateDetailedSavedForm(savedForm, savedFiles) {
+    const legacy = Array.from(savedForm.querySelectorAll("[data-size-transition]"));
+    if (!savedForm.querySelector("#detailedSizeTransition")) {
+      savedForm.querySelector("#sizeRows").insertAdjacentHTML("beforebegin", detailedTransitionMarkup());
+      savedForm.querySelector("#detailedSizeTransition").toggleAttribute("checked", legacy.some((toggle) => toggle.checked));
+    }
+    legacy.forEach((toggle) => toggle.closest("label")?.remove());
+    savedForm.querySelectorAll(
+      "[data-size-transition-note],[data-size-transition-quantity-error],[data-size-transition-header-error],#sizeTransitionSummaryNote",
+    ).forEach((node) => node.remove());
     const file = savedForm.querySelector("#filesInput");
     if (file && !file.closest(".file-target")) {
       const holder = document.createElement("span");
@@ -5552,11 +5707,12 @@
       ${isDetailedPanelCalculation() ? '<p class="field__note is-hidden" data-size-calculated-result></p>' : ""}
 
       <div class="size-row__extra" data-size-extra>
+        ${isDetailedPanelCalculation() ? "" : `
         <label class="toggle-line">
           <input data-size-transition type="checkbox" ${isQuickWallPanel() || isQuickStandardPanel() ? "disabled" : ""} />
           <span>${isQuickWallPanel() ? "Нужен переход рисунка на панелях?" : document.body.classList.contains("quick-panels-page") && document.body.dataset.panelScenario === "details" ? "Нужен переход рисунка на деталях?" : "Переход рисунка"}</span>
         </label>
-        <p class="field__error" data-size-transition-quantity-error></p>
+        <p class="field__error" data-size-transition-quantity-error></p>`}
 
         <div class="size-row__details" data-size-details>
           <label class="field">
@@ -5601,7 +5757,7 @@
       title.textContent = [
         "Позиция " + row.dataset.position,
         format + (length > 0 && width > 0 ? " " + length + " × " + width : ""),
-        $("[data-size-transition]", row)?.checked ? "Переход рисунка" : "",
+        detailedTransitionActive() ? "Переход рисунка" : "",
       ]
         .filter(Boolean)
         .join(" · ");
@@ -5631,6 +5787,12 @@
     return { raw, value: valid ? Number(raw) : num(raw), valid };
   }
 
+  function sizeQuantityErrorMessage(raw) {
+    return isDetailedPanelCalculation() && (!raw || Number(raw) < 1)
+      ? "Укажите количество от 1 шт."
+      : "Введите количество целым числом от 1.";
+  }
+
   function setSizeQuantityError(row, message = "") {
     const input = $("[data-size-quantity]", row);
     const field = input?.closest(".field");
@@ -5644,7 +5806,10 @@
     const key = `sizeQuantity:${row?.dataset?.rowId || ""}`;
     const invalid = (required || raw !== "") && !valid;
     const show = invalid && (addAttempted || (raw !== "" && touchedFields.has(key)));
-    setSizeQuantityError(row, show ? "Укажите количество от 1 шт." : "");
+    setSizeQuantityError(
+      row,
+      show ? isDetailedPanelCalculation() ? sizeQuantityErrorMessage(raw) : "Укажите количество от 1 шт." : "",
+    );
     return !invalid;
   }
 
@@ -5682,47 +5847,24 @@
   function updateSizeTransitionUI(row) {
     if (isDetailedPanelCalculation()) {
       ensureDetailedSizeRowUI(row);
-      const active = Boolean($("[data-size-transition]", row)?.checked),
-        q = $("[data-size-quantity]", row),
-        state = detailedTransitionState();
-      if (active && q) {
-        const old = Number(q.value);
-        if (old > 1) row.dataset.transitionTargetCount = String(state.rows.length + old - 1);
-        q.value = "1";
-        q.readOnly = true;
-        q.removeAttribute("title");
-      } else if (q) {
-        q.readOnly = false;
-        q.title = "";
-        delete row.dataset.transitionTargetCount;
+      const active = detailedTransitionActive();
+      const quantity = $("[data-size-quantity]", row);
+      if (quantity) {
+        quantity.readOnly = active;
+        quantity.removeAttribute("title");
       }
       const note = $("[data-size-transition-qty-note]", row);
       if (note) {
         note.textContent = active
-          ? "Для перехода рисунка каждая деталь задаётся отдельной позицией. Чтобы изменить количество, снимите галочку.\nСледующую деталь создайте кнопкой «Дублировать», размер в ней можно изменить."
+          ? "Следующую деталь создайте кнопкой «Дублировать», размер в ней можно изменить.\n" +
+            "При переходе рисунка каждая деталь задаётся отдельной позицией. Чтобы изменить количество, выключите переход."
           : "";
         note.classList.toggle("is-hidden", !active);
       }
-      const adjusted = $("[data-transition-adjustment]", row);
-      if (adjusted)
-        adjusted.classList.toggle(
-          "is-hidden",
-          !(active && Number(row.dataset.transitionTargetCount) > state.rows.length),
-        );
-      if (Number(row.dataset.transitionTargetCount) <= state.rows.length)
+      if (!active || Number(row.dataset.transitionTargetCount) <= form.sizeRows.children.length)
         delete row.dataset.transitionTargetCount;
-      const error = $("[data-size-transition-quantity-error]", row);
-      const mixedError = active && state.mixed
-        ? "Для перехода рисунка выберите одинаковый тип изделия во всех позициях."
-        : "";
-      if (error) error.textContent = mixedError || (addAttempted && active ? detailedTransitionError(state) : "");
-      const headerError = $("[data-size-transition-header-error]", row);
-      if (headerError) {
-        headerError.textContent = mixedError;
-        headerError.classList.toggle("is-hidden", !mixedError || !row.classList.contains("is-collapsed"));
-      }
-      if (addAttempted && active && !state.mixed && detailedTransitionError(state))
-        setDetailedRowCollapsed(row, false);
+      const adjusted = $("[data-transition-adjustment]", row);
+      if (adjusted) adjusted.classList.toggle("is-hidden", !(active && row.dataset.transitionTargetCount));
       return;
     }
     if (isQuickWallPanel() || isQuickDetailsPanel()) {
@@ -5905,6 +6047,7 @@
     wrap.innerHTML = sizeRowTemplate(values).trim();
     const row = wrap.firstElementChild;
     if (isDetailedPanelCalculation()) {
+      detailedTransitionValidationAttempted = false;
       $$("[data-size-row]", form.sizeRows).forEach((other) => setDetailedRowCollapsed(other, true));
       row.dataset.position = String(Number(values.position) || nextDetailedSizePosition++);
       nextDetailedSizePosition = Math.max(nextDetailedSizePosition, Number(row.dataset.position) + 1);
@@ -5989,7 +6132,8 @@
     const sourceFinish = positionFinishState.get(sourceRow.dataset.rowId);
     const sourceEdge = positionEdgeState.get(sourceRow.dataset.rowId);
     const targetRow = addSizeRow(values);
-    $("[data-size-transition]", targetRow).checked = Boolean($("[data-size-transition]", sourceRow)?.checked);
+    const transition = $("[data-size-transition]", targetRow);
+    if (transition) transition.checked = Boolean($("[data-size-transition]", sourceRow)?.checked);
     $("[data-size-comment]", targetRow).value = $("[data-size-comment]", sourceRow)?.value || "";
 
     const sourceFiles = getUploadedFiles($("[data-size-files]", sourceRow));
@@ -6101,11 +6245,12 @@
         standardSizeAvailable,
         calcLength,
         calcWidth,
-        transition:
-          !isQuickWallPanel() &&
-          !isQuickDetailsPanel() &&
-          !isQuickStandardPanel() &&
-          Boolean($("[data-size-transition]", row)?.checked),
+        transition: isDetailedPanelCalculation()
+          ? detailedTransitionActive()
+          : !isQuickWallPanel() &&
+            !isQuickDetailsPanel() &&
+            !isQuickStandardPanel() &&
+            Boolean($("[data-size-transition]", row)?.checked),
         comment: isDetailedPanelCalculation()
           ? row === detailedGroupOwner()
             ? el("sizeGroupComment")?.value.trim() || ""
@@ -7374,7 +7519,7 @@
         !isQuickWallPanel() &&
         size.transition &&
         (isDetailedPanelCalculation()
-          ? addAttempted && Boolean(detailedTransitionError(groupTransition))
+          ? detailedTransitionValidationAttempted && Boolean(detailedTransitionError(groupTransition))
           : window.WoodstockPanelsView?.transitionMinimumPieces
             ? shortTransitionState().pieces < window.WoodstockPanelsView.transitionMinimumPieces
             : size.quantityValid && Number.isFinite(size.quantity) && size.quantity > 1),
@@ -7384,7 +7529,7 @@
         !isQuickWallPanel() &&
         size.transition &&
         (isDetailedPanelCalculation()
-          ? addAttempted && !groupTransition.described
+          ? detailedTransitionValidationAttempted && !groupTransition.described
           : !(window.WoodstockPanelsView?.transitionMinimumPieces
               ? shortTransitionState().described
               : size.comment || size.files.length)),
@@ -7432,7 +7577,7 @@
             : incompleteSizeRows.length
               ? `Заполните длину, ширину и количество в позициях ${incompleteSizeRows.map((size) => size.position).join(", ")} или удалите эти позиции.`
               : quantityInvalidRows.length
-                ? "Введите количество целым числом от 1."
+                ? sizeQuantityErrorMessage(quantityInvalidRows[0].quantityRaw)
                 : transitionQuantityInvalidRows.length
                   ? isDetailedPanelCalculation()
                     ? detailedTransitionError(groupTransition)
@@ -7460,7 +7605,7 @@
       );
     if (incompleteSizeRows.length && (!isDetailedPanelCalculation() || !sizeValidation.incompleteOnly))
       warnings.push(sizeValidation.error);
-    if (quantityInvalidRows.length) warnings.push("Введите количество целым числом от 1.");
+    if (quantityInvalidRows.length) warnings.push(sizeQuantityErrorMessage(quantityInvalidRows[0].quantityRaw));
     if (transitionQuantityInvalidRows.length)
       warnings.push(
         isDetailedPanelCalculation() ? detailedTransitionError(groupTransition) : transitionQuantityMessage(),
@@ -7665,7 +7810,7 @@
         form.veneerAInput.value.trim()
           ? selectedMaterialType() === "ready_shirt"
             ? "Выберите точную готовую рубашку из справочника."
-            : "Выберите точное наименование шпона лицевой стороны из отфильтрованного справочника."
+            : FACE_SPECIES_ERROR
           : selectedMaterialType() === "ready_shirt"
             ? "Не выбрана готовая рубашка."
             : "Не выбран шпон лицевой стороны.",
@@ -7675,11 +7820,11 @@
     if (layoutSelectionRequired && rawLayout && !layoutAllowed)
       warnings.push("Выбранная раскладка недоступна для мультишпона.");
     else if (layoutSelectionRequired && !rawLayout && (layoutFieldInteracted || layoutValidationAttempted))
-      warnings.push("Выберите раскладку шпона.");
+      warnings.push(FACE_LAYOUT_ERROR);
     const layoutDescriptionValid =
       ((!layoutSelectionRequired || !layoutNeedsTz(layout)) && !layoutNeedsTz(layoutB)) ||
       layoutHasDescriptionOrFile();
-    if (!layoutDescriptionValid) warnings.push("Добавьте описание раскладки или приложите файл.");
+    if (!layoutDescriptionValid) warnings.push(LAYOUT_DESCRIPTION_ERROR);
     setLayoutTzError(
       (layoutNeedsTz(layout) || layoutNeedsTz(layoutB)) &&
         !layoutDescriptionValid &&
@@ -10476,11 +10621,12 @@
 
     const invalidDiagonalSizes =
       layoutSelectionRequired && (layout === "diagonal45" || layoutB === "diagonal45")
-        ? validSizes.filter((size) => !diagonalSizeFits(size.length, size.width))
+        ? (isDetailedPanelCalculation() ? sizes : validSizes)
+            .filter((size) => diagonalSizeIncompatible(size.length, size.width))
         : [];
     const diagonalValid = invalidDiagonalSizes.length === 0;
     if (!diagonalValid)
-      warnings.push(`Для раскладки „Диагональ 45°“ максимальный размер детали — ${diagonalSizeLimitText()} мм.`);
+      warnings.push(isDetailedPanelCalculation() ? diagonalValidationMessage() : `Для раскладки „Диагональ 45°“ максимальный размер детали — ${diagonalSizeLimitText()} мм.`);
     const backMaterialForLayout =
       form.veneerBModeSelect.value === "other" ? selectedVeneerB || selectedVeneerBGroup : selectedVeneerA;
     const backLayoutAllowed =
@@ -10507,11 +10653,11 @@
         : layoutSelectionRequired && rawLayout && !layoutAllowed
           ? "Выбранная раскладка недоступна для мультишпона."
           : layoutSelectionRequired && !rawLayout
-            ? "Выберите раскладку шпона."
+            ? FACE_LAYOUT_ERROR
             : !layoutDescriptionValid
-              ? "Добавьте описание раскладки или приложите файл."
+              ? LAYOUT_DESCRIPTION_ERROR
               : !diagonalValid
-                ? `Для раскладки «Диагональ 45°» максимальный размер детали ${diagonalSizeLimitText()} мм. Уменьшите размер или выберите другую раскладку.`
+                ? diagonalValidationMessage()
                 : !mixMatchValid
                   ? mixMatchValidationError
                   : "",
@@ -10652,7 +10798,7 @@
           !faceVeneerBItem &&
           item.classificationId !== "warehouse_standard"
         )
-          markPositionPending(item, "Шпон оборотной стороны");
+          markPositionPending(item, "Шпон обратной стороны");
         if (
           calibrationEnabled &&
           !["calculated", "included_in_panel_price", "not_required"].includes(calibrationPricingStatus) &&
@@ -11331,7 +11477,7 @@
     ];
     const faceSort =
       selectedVeneerA && explicitVeneerPositionRequired(veneerA) ? veneerPricePositionName(veneerA) : "";
-    if (faceSort && faceSort !== faceName) face.push(r("Позиция прайса (сорт)", faceSort));
+    if (faceSort && faceSort !== faceName) face.push(r("Сорт", faceSort));
     if (!isReadyShirt(veneerA)) {
       face.push(r("Тип рисунка", cutA || "—"), r("Раскладка", needsLayoutSelection() ? layout?.name : "—"));
     } else {
@@ -11358,7 +11504,7 @@
       const sort = explicitVeneerPositionRequired(sideBSelectedMaterial)
         ? veneerPricePositionName(sideBSelectedMaterial)
         : "";
-      if (sort && sort !== backName) back.push(r("Позиция прайса (сорт)", sort));
+      if (sort && sort !== backName) back.push(r("Сорт", sort));
       if (sideBSelectedMaterial.typeName) back.push(r("Тип шпона", sideBSelectedMaterial.typeName));
     }
     const backThickness = Number.isFinite(sideBThickness)
@@ -11520,7 +11666,7 @@
         ),
       );
       if (explicitVeneerPositionRequired(veneerA) && selectedVeneerA)
-        characteristics.push(specRow("Позиция прайса (сорт)", veneerPricePositionName(veneerA), 1));
+        characteristics.push(specRow("Сорт", veneerPricePositionName(veneerA), 1));
       if (veneerA?.typeName) characteristics.push(specRow("Тип шпона", veneerA.typeName, 1));
       if (Number.isFinite(veneerThickness))
         characteristics.push(specRow("Толщина", specMm(veneerThickness), 1));
@@ -11549,7 +11695,7 @@
       if (sides === 2) {
         if (explicitVeneerPositionRequired(sideBSelectedMaterial))
           characteristics.push(
-            specRow("Позиция прайса (сорт)", veneerPricePositionName(sideBSelectedMaterial), 1),
+            specRow("Сорт", veneerPricePositionName(sideBSelectedMaterial), 1),
           );
         if (!isReadyShirt(sideBSelectedMaterial) && sideBSelectedMaterial?.typeName)
           characteristics.push(specRow("Тип шпона", sideBSelectedMaterial.typeName, 1));
@@ -11928,7 +12074,6 @@
         invalid = incomplete.has(size.position) && addAttempted;
       detailedSizeMessages(size);
       if (addAttempted && invalid) setDetailedRowCollapsed(row, false);
-      const wasInvalid = row.classList.contains("size-row--invalid");
       row.classList.toggle("size-row--invalid", invalid);
       let formatError = $("[data-size-format-error]", row);
       if (!formatError) {
@@ -11951,22 +12096,22 @@
       const missingType = invalid && !size.manufacturingType;
       if (typeError) typeError.textContent = missingType ? "Выберите тип изделия." : "";
       manufacturingField?.classList.toggle("field--invalid", missingType);
-      if (invalid && size.mode) {
-        $("[data-size-fields]", row)?.classList.remove("is-hidden");
-        if (!(size.length > 0)) setSizeFieldError(row, "length", "Укажите длину.");
-        else if ($("[data-size-length-error]", row)?.textContent === "Укажите длину.")
-          setSizeFieldError(row, "length", "");
-        if (!(size.width > 0)) setSizeFieldError(row, "width", "Укажите ширину.");
-        else if ($("[data-size-width-error]", row)?.textContent === "Укажите ширину.")
-          setSizeFieldError(row, "width", "");
-        if (!size.quantityValid) setSizeQuantityError(row, "Введите количество целым числом от 1.");
-        else setSizeQuantityError(row, "");
-      } else if (wasInvalid) {
-        if ($("[data-size-length-error]", row)?.textContent === "Укажите длину.")
-          setSizeFieldError(row, "length", "");
-        if ($("[data-size-width-error]", row)?.textContent === "Укажите ширину.")
-          setSizeFieldError(row, "width", "");
+      if (invalid && size.mode) $("[data-size-fields]", row)?.classList.remove("is-hidden");
+      for (const [key, label] of [["length", "длину"], ["width", "ширину"]]) {
+        const error = $("[data-size-" + key + "-error]", row);
+        if (!error) continue;
+        if (invalid && size.mode && !(size[key] > 0) && !error.dataset.limitError) {
+          const hint = $("[data-size-" + key + "-hint]", row)?.textContent;
+          setSizeFieldError(row, key, hint || "Укажите " + label + ".");
+          error.dataset.missingValue = "true";
+        } else if (error.dataset.missingValue) {
+          if (!error.dataset.limitError && error.textContent.startsWith("Укажите " + label))
+            setSizeFieldError(row, key, "");
+          delete error.dataset.missingValue;
+        }
       }
+      if (invalid && size.mode && !size.quantityValid)
+        setSizeQuantityError(row, sizeQuantityErrorMessage(size.quantityRaw));
     });
   }
 
@@ -12649,7 +12794,7 @@
       add("veneerType", "тип материала", form.veneerTypeSelect, "Выберите тип материала.");
     }
 
-    if (veneerType) {
+    if (veneerType || form.veneerAInput.value.trim()) {
       const groupMatchesType = Boolean(
         selectedVeneerAGroup && materialTypeOf(selectedVeneerAGroup) === veneerType,
       );
@@ -12660,7 +12805,7 @@
           form.veneerAInput,
           readyShirtSelected
             ? "Выберите готовую рубашку из справочника."
-            : "Выберите точное наименование шпона из справочника.",
+            : FACE_SPECIES_ERROR,
           form.veneerAError,
         );
       } else if (!readyShirtSelected) {
@@ -12673,7 +12818,11 @@
             "veneerThickness",
             "толщину лицевого шпона",
             form.veneerThicknessSelect,
-            "Выберите доступную толщину лицевого шпона.",
+            isDetailedPanelCalculation() && !veneerThicknessOptionsForSelection(selectedVeneerAGroup).length
+              ? "В справочнике нет подтверждённой толщины этого шпона. Полный расчёт недоступен."
+              : !Number.isFinite(faceThickness)
+                ? FACE_THICKNESS_ERROR
+                : "Выберите доступную толщину выбранного шпона из справочника.",
             form.veneerThicknessError,
           );
         }
@@ -12691,7 +12840,7 @@
           `veneer${which}PricePosition`,
           `позицию прайса ${which === "A" ? "лицевой" : "обратной"} стороны`,
           el(`veneer${which}PricePositionSelect`),
-          "Выберите позицию прайса (сорт).",
+          "Выберите сорт.",
           el(`veneer${which}PricePositionError`),
         );
       }
@@ -12755,7 +12904,7 @@
     if (needsLayoutSelection()) {
       const rawLayout = form.layoutSelect.value;
       if (!rawLayout) {
-        add("layout", "раскладку шпона", form.layoutSelect, "Выберите раскладку шпона.", form.layoutError);
+        add("layout", "раскладку шпона", form.layoutSelect, FACE_LAYOUT_ERROR, form.layoutError);
       } else if (!isLayoutAllowedForType(rawLayout)) {
         add(
           "layout",
@@ -12764,12 +12913,15 @@
           "Выбранная раскладка недоступна для мультишпона.",
           form.layoutError,
         );
-      } else if (layoutNeedsTz(rawLayout) && !layoutHasDescriptionOrFile()) {
+      } else if (
+        (layoutNeedsTz(rawLayout) || (isDetailedPanelCalculation() && layoutNeedsTz(effectiveLayoutBId()))) &&
+        !layoutHasDescriptionOrFile()
+      ) {
         add(
           "layoutTz",
           "описание или файл раскладки",
           form.layoutTzComment,
-          "Добавьте описание раскладки или приложите файл.",
+          LAYOUT_DESCRIPTION_ERROR,
           form.layoutTzError,
           "layoutTz",
         );
@@ -12786,7 +12938,7 @@
                 "diagonal:" + size.rowId,
                 "допустимый размер диагонали",
                 $("[data-size-length]", size.row),
-                `Для раскладки «Диагональ 45°» максимальный размер детали ${diagonalSizeLimitText()} мм. Уменьшите размер или выберите другую раскладку.`,
+                diagonalValidationMessage(),
                 null,
                 "block",
               ),
@@ -12802,6 +12954,13 @@
       }
     }
 
+    if (
+      isDetailedPanelCalculation() &&
+      !form.veneerCutField.classList.contains("is-hidden") &&
+      !form.veneerCutSelect.disabled &&
+      !form.veneerCutSelect.value
+    )
+      add("patternA", "тип рисунка лицевой стороны", form.veneerCutSelect, FACE_PATTERN_ERROR, form.veneerCutError);
     if (window.WoodstockPanelsView?.priceSensitivePatterns) {
       [
         ["A", form.veneerCutField, form.veneerCutSelect, form.veneerCutError],
@@ -12813,7 +12972,13 @@
           (side === "A" ||
             (Number(form.veneeredSidesSelect.value) === 2 && form.veneerBModeSelect.value === "other"))
         )
-          add("pattern" + side, "тип рисунка стороны " + side, select, "Выберите тип рисунка шпона.", error);
+          add(
+            "pattern" + side,
+            side === "A" ? "тип рисунка лицевой стороны" : "тип рисунка обратной стороны",
+            select,
+            side === "A" ? FACE_PATTERN_ERROR : "Выберите тип рисунка шпона.",
+            error,
+          );
       });
     }
 
@@ -12895,21 +13060,12 @@
         "sizeBlock",
       );
     }
-    if (isDetailedPanelCalculation()) {
+    if (isDetailedPanelCalculation() && detailedTransitionValidationAttempted) {
       const state = detailedTransitionState(),
         message = detailedTransitionError(state);
       if (message)
-        state.rows.forEach((row) =>
-          add(
-            "sizeTransition:" + row.dataset.rowId,
-            "переход рисунка",
-            $("[data-size-transition]", row),
-            message,
-            null,
-            "block",
-          ),
-        );
-      if (state.rows.length && !state.described)
+        add("sizeTransition", "переход рисунка", el("detailedSizeTransition"), message, null, "block");
+      if (state.active && !state.described)
         add(
           "sizeGroup",
           "описание или схему перехода",
@@ -12919,7 +13075,8 @@
           "block",
         );
     }
-    if (result?.sizeValidation && !result.sizeValidation.valid) {
+    if (result?.sizeValidation && !result.sizeValidation.valid &&
+        !detailedTransitionExplainsSizeError(result.sizeValidation)) {
       const limitOnly = detailedLocalSizeLimitOnly(result);
       const local = isDetailedPanelCalculation() && (result.sizeValidation.incompleteOnly || limitOnly);
       const first = limitOnly
@@ -13200,7 +13357,9 @@
     if (!issue) return;
     if (isDetailedPanelCalculation())
       setDetailedRowCollapsed(issue.control?.closest?.("[data-size-row]"), false);
-    const target = issue.control?.closest?.(".field") || issue.control || form.root;
+    const target = issue.key === "sizeTransition"
+      ? el("detailedSizeTransitionBlock")
+      : issue.control?.closest?.(".field") || issue.control || form.root;
     target?.scrollIntoView?.({ behavior: "smooth", block: "center" });
     window.setTimeout(() => {
       if (issue.control?.focus && !issue.control.disabled) issue.control.focus({ preventScroll: true });
@@ -13232,7 +13391,7 @@
       layoutInvalid && shouldShowError("layout", true)
         ? "Выбранная раскладка недоступна для мультишпона."
         : addAttempted && layoutRequired && !rawLayout
-          ? "Выберите раскладку шпона."
+          ? FACE_LAYOUT_ERROR
           : "";
 
     setControlError(form.baseSelect, "base", "");
@@ -13246,7 +13405,9 @@
       setControlError(
         form.veneerAInput,
         "veneerA",
-        !aValid && aRaw && touchedFields.has("veneerA") ? "Выберите точное наименование из справочника." : "",
+        !aValid && aRaw && touchedFields.has("veneerA")
+          ? selectedMaterialType() === "ready_shirt" ? "Выберите точное наименование из справочника." : FACE_SPECIES_ERROR
+          : "",
         form.veneerAError,
       );
       const otherB = Number(form.veneeredSidesSelect.value) === 2 && form.veneerBModeSelect.value === "other";
@@ -13382,6 +13543,7 @@
       const message =
         addAttempted &&
         !detailedLocalSizeLimitOnly(result) &&
+        !detailedTransitionExplainsSizeError(result?.sizeValidation) &&
         !(isDetailedPanelCalculation() && result?.sizeValidation?.incompleteOnly) &&
         (!hasValidSize || (result?.sizeValidation && !result.sizeValidation.valid))
           ? result?.sizeValidation && !result.sizeValidation.valid
@@ -13392,7 +13554,9 @@
       form.sizeBlockError.classList.toggle("is-hidden", !message);
     }
 
-    const tzInvalid = layoutRequired && layoutNeedsTz(rawLayout) && !layoutHasDescriptionOrFile();
+    const tzInvalid = layoutRequired &&
+      (layoutNeedsTz(rawLayout) || (isDetailedPanelCalculation() && layoutNeedsTz(effectiveLayoutBId()))) &&
+      !layoutHasDescriptionOrFile();
     setLayoutTzError(tzInvalid && (addAttempted || touchedFields.has("layoutTz")));
 
     if (form.edgeModeSelect.value === "attached") {
@@ -13646,6 +13810,8 @@
       renderPositionEdgeOverrides();
     syncDetailedBevelAvailability();
     updateDetailedSideHints();
+    syncPanelPatternNotes();
+    syncPanelVeneerNotes();
     syncVeneerActualOverridesWithDemand();
     if (view?.fixedWallConfiguration) {
       // Fixed choices are described in their quick form sections; controls retain calculation state.
@@ -14220,6 +14386,7 @@
       removeButton.setAttribute("aria-label", `Удалить файл ${file.name}`);
       removeButton.addEventListener("click", () => {
         removeUploadedFile(input, index);
+        if (input.id === "sizeGroupFiles") detailedTransitionValidationAttempted = false;
         renderUploadedFiles(input, output, hideWhenEmpty);
         recalc();
       });
@@ -14852,6 +15019,7 @@
       }
     }
     addAttempted = true;
+    detailedTransitionValidationAttempted = isDetailedPanelCalculation();
     layoutValidationAttempted = true;
     recalc();
     const validationIssues = currentBlockingValidationIssues(lastCalculation);
@@ -14875,7 +15043,7 @@
       return;
     }
     if (!readyShirtSelected && !validateVeneerThickness()) {
-      form.saveStatus.textContent = "Выберите доступную толщину лицевого шпона.";
+      form.saveStatus.textContent = form.veneerThicknessError.textContent || FACE_THICKNESS_ERROR;
       return;
     }
     const selectedFaceMaterialValid = Boolean(
@@ -14886,7 +15054,7 @@
     if (!selectedFaceMaterialValid) {
       form.saveStatus.textContent = readyShirtSelected
         ? "Выберите готовую рубашку из справочника."
-        : "Выберите наименование шпона для выбранного типа и толщины.";
+        : FACE_SPECIES_ERROR;
       return;
     }
     if (["plywood_water", "blockboard"].includes(lastCalculation.base?.id)) {
@@ -14933,7 +15101,7 @@
     if (needsLayoutSelection() && !form.layoutSelect.value) {
       layoutValidationAttempted = true;
       recalc();
-      form.saveStatus.textContent = "Выберите раскладку шпона.";
+      form.saveStatus.textContent = FACE_LAYOUT_ERROR;
       return;
     }
     if (
@@ -15089,6 +15257,7 @@
         ? {
             productKind: detailedProductKind(),
             additionalOperations: detailedOperationsState(),
+            sizeTransition: detailedTransitionActive(),
             sizeGroupComment: el("sizeGroupComment")?.value.trim() || "",
             sizeGroupFiles: uploadedFileNames(el("sizeGroupFiles")),
           }
@@ -15829,6 +15998,7 @@
       }
       if (e.target.matches("[data-size-manufacturing-type]")) {
         if (isDetailedPanelCalculation()) {
+          detailedTransitionValidationAttempted = false;
           const type = e.target.value;
           delete row.dataset.standardSizeCleared;
           const previousMode = row.dataset.sizeMode || "";
@@ -16370,6 +16540,7 @@
   }
   function restoreSpecificationState(state) {
     if (state?.version !== 1) throw new Error("У позиции отсутствуют данные для редактирования.");
+    detailedTransitionValidationAttempted = false;
     if (!isDetailedPanelCalculation()) {
       // Informational text is rebuilt from restored values, not merged into live controls.
       const savedForm = document.createElement("div");
@@ -16430,7 +16601,7 @@
         if (!savedForm.querySelector(`#veneer${which}PricePositionField`)) {
           const field = el(`veneer${which}PricePositionField`).cloneNode(true);
           const select = field.querySelector("select");
-          select.replaceChildren(new Option("Выберите позицию прайса (сорт)", ""));
+          select.replaceChildren(new Option("Выберите сорт", ""));
           const legacyPosition = state[`selectedVeneer${which}`];
           const preserveLegacyPosition =
             isDetailedAmericanWalnut(legacyPosition) && Boolean(legacyPosition.id);
@@ -16719,6 +16890,8 @@
     if (isDetailedPanelCalculation()) {
       nextDetailedSizePosition = 1;
       ensureDetailedGroupFields();
+      el("detailedSizeTransition").checked = false;
+      detailedTransitionValidationAttempted = false;
       el("sizeGroupComment").value =
         record.sizeGroupComment ??
         (record.sizes || [])
@@ -16733,11 +16906,14 @@
     }
     (record.sizes || []).forEach((size) => {
       const row = addSizeRow(size);
-      $("[data-size-transition]", row).checked = !!size.transition;
+      const transition = $("[data-size-transition]", row);
+      if (transition) transition.checked = !!size.transition;
       $("[data-size-comment]", row).value = size.comment || "";
       files($("[data-size-files]", row), size.files);
       updateSizeTransitionUI(row);
     });
+    if (isDetailedPanelCalculation())
+      el("detailedSizeTransition").checked = record.sizeTransition ?? (record.sizes || []).some((size) => size.transition);
     const finish = record.finishParameters || {};
     let finishId = finish.finishId;
     if (finishId === "lacquer")
